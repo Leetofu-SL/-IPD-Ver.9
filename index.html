@@ -1,0 +1,2510 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบขอตารางเวรและวันหยุด ผู้ช่วยเภสัชกร (IPD)</title>
+    <!-- Tailwind CSS & Sarabun + Inter Fonts -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            max-width: 100vw;
+            overflow-x: hidden;
+        }
+        body {
+            font-family: 'Sarabun', 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .schedule-table th,
+        .schedule-table td {
+            border: 1px solid #9ca3af;
+            text-align: center;
+            vertical-align: middle;
+        }
+        .weekend-col {
+            background-color: #e5e7eb;
+        }
+        .holiday-col {
+            background-color: #fee2e2;
+        }
+        /* Light grey column highlight for custom public holidays */
+        .custom-holiday-col {
+            background-color: #d1d5db !important;
+            color: #1f2937 !important;
+        }
+        .holiday-header-btn {
+            cursor: pointer;
+            transition: background-color 0.15s ease, filter 0.15s ease;
+        }
+        .holiday-header-btn:hover {
+            filter: brightness(0.95);
+        }
+        .shift-slot {
+            min-height: 20px;
+            width: 100%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 700;
+            position: relative;
+            background-color: transparent;
+            transition: background-color 0.15s ease, color 0.15s ease;
+            cursor: pointer;
+            user-select: none;
+            border-radius: 4px;
+        }
+        .shift-slot:hover {
+            background-color: rgba(37, 99, 235, 0.1);
+            z-index: 10;
+        }
+        .shift-slot.locked-row {
+            cursor: default;
+            opacity: 0.92;
+        }
+        .shift-slot.locked-row:hover {
+            background-color: transparent;
+        }
+        .cell-picker-popover {
+            position: fixed;
+            z-index: 60;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.18);
+            padding: 8px;
+            width: 248px;
+        }
+        .smiley-face {
+            background-color: #fef08a;
+            color: #854d0e;
+        }
+        .night-shift {
+            background-color: #e0e7ff;
+            color: #312e81;
+        }
+        .day-shift {
+            background-color: transparent;
+            color: #111827;
+        }
+        .sub-bottom {
+            font-size: 8px;
+            line-height: 1;
+            margin-left: 1px;
+            align-self: flex-end;
+            margin-bottom: 5px;
+        }
+        .sticky-col-1 {
+            position: sticky;
+            left: 0;
+            background-color: #ffffff;
+            z-index: 20;
+        }
+        .sticky-col-2 {
+            position: sticky;
+            left: 36px;
+            background-color: #ffffff;
+            z-index: 20;
+        }
+        .sticky-col-3 {
+            position: sticky;
+            left: 88px;
+            background-color: #ffffff;
+            z-index: 20;
+            box-shadow: 2px 0 5px -2px rgba(0, 0, 0, 0.1);
+        }
+        /* Responsive table container & sticky headers */
+        #tableContainer {
+            -webkit-overflow-scrolling: touch;
+            max-height: calc(100vh - 180px);
+            width: 100%;
+            max-width: 100%;
+            overflow-x: auto !important;
+            overflow-y: auto !important;
+            scrollbar-gutter: stable both-edges;
+            position: relative;
+        }
+        .schedule-table {
+            width: max-content;
+            min-width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+        }
+        .schedule-table th,
+        .schedule-table td {
+            border-right: 1.25px solid #4b5563;
+            border-bottom: 1.25px solid #4b5563;
+            border-top: 0;
+            border-left: 0;
+            text-align: center;
+            vertical-align: middle;
+        }
+        .schedule-table tr > th:first-child,
+        .schedule-table tr > td:first-child {
+            border-left: 1.25px solid #374151;
+        }
+        .schedule-table thead tr:first-child > th {
+            border-top: 1.25px solid #374151;
+        }
+        .schedule-table thead tr:last-child > th {
+            border-bottom: 1.75px solid #1f2937;
+        }
+        .schedule-table tfoot tr:first-child > td {
+            border-top: 1.75px solid #1f2937;
+        }
+        .schedule-table thead th {
+            position: sticky;
+            top: 0;
+            z-index: 25;
+        }
+        .schedule-table thead tr:nth-child(2) th {
+            top: 29px;
+        }
+        .schedule-table thead th.sticky-col-1,
+        .schedule-table thead th.sticky-col-2,
+        .schedule-table thead th.sticky-col-3 {
+            z-index: 35;
+        }
+
+        @media (max-width: 640px) {
+            #tableContainer {
+                max-height: calc(100vh - 150px);
+            }
+            .sticky-col-1 {
+                min-width: 24px !important;
+                width: 24px !important;
+                left: 0;
+                font-size: 10px;
+                padding-left: 1px !important;
+                padding-right: 1px !important;
+            }
+            .sticky-col-2 {
+                min-width: 36px !important;
+                width: 36px !important;
+                left: 24px;
+                font-size: 10px;
+                padding-left: 1px !important;
+                padding-right: 1px !important;
+            }
+            .sticky-col-3 {
+                min-width: 88px !important;
+                max-width: 96px !important;
+                width: 92px !important;
+                left: 60px;
+                font-size: 10.5px;
+                padding-left: 4px !important;
+                padding-right: 4px !important;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .schedule-table th[data-toggle-holiday-day] {
+                min-width: 36px !important;
+                padding-left: 1px !important;
+                padding-right: 1px !important;
+                font-size: 10px;
+            }
+            .shift-slot {
+                min-height: 24px;
+                font-size: 10.5px;
+            }
+            .palette-btn {
+                padding: 4px 8px !important;
+                font-size: 11px !important;
+            }
+            .cell-picker-popover {
+                left: 50% !important;
+                right: auto !important;
+                top: auto !important;
+                bottom: 12px !important;
+                transform: translateX(-50%) !important;
+                width: calc(100vw - 24px) !important;
+                max-width: 360px !important;
+                padding: 12px !important;
+                border-radius: 16px !important;
+                box-shadow: 0 -4px 25px rgba(15, 23, 42, 0.28) !important;
+            }
+        }
+
+        @media (min-width: 641px) and (max-width: 1023px) {
+            #tableContainer {
+                max-height: calc(100vh - 170px);
+            }
+            .sticky-col-1 {
+                min-width: 30px !important;
+                width: 30px !important;
+                left: 0;
+            }
+            .sticky-col-2 {
+                min-width: 44px !important;
+                width: 44px !important;
+                left: 30px;
+            }
+            .sticky-col-3 {
+                min-width: 124px !important;
+                max-width: 138px !important;
+                width: 132px !important;
+                left: 74px;
+            }
+            .schedule-table th[data-toggle-holiday-day] {
+                min-width: 36px !important;
+            }
+        }
+
+        @media (min-width: 1024px) {
+            .schedule-table th[data-toggle-holiday-day] {
+                min-width: 38px;
+            }
+        }
+
+        #tableContainer::-webkit-scrollbar {
+            height: 12px;
+            width: 10px;
+        }
+        #tableContainer::-webkit-scrollbar-track {
+            background: #e5e7eb;
+            border-radius: 6px;
+        }
+        #tableContainer::-webkit-scrollbar-thumb {
+            background: #64748b;
+            border-radius: 6px;
+            border: 2px solid #e5e7eb;
+        }
+        #tableContainer::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+        ::-webkit-scrollbar {
+            height: 10px;
+            width: 10px;
+        }
+
+        /* A4 Landscape print layout */
+        @media print {
+            @page {
+                size: A4 landscape;
+                margin: 6mm;
+            }
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+                box-sizing: border-box !important;
+            }
+            html, body {
+                width: 100% !important;
+                height: auto !important;
+                overflow: visible !important;
+                background-color: #ffffff !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                font-size: 7pt !important;
+                color: #111827 !important;
+            }
+            .no-print,
+            #cellSymbolPopover,
+            #staffModal,
+            #firestoreModal,
+            #adminPinModal,
+            #printPreviewModal,
+            #toast {
+                display: none !important;
+            }
+            .print-wrapper {
+                padding: 0 !important;
+                margin: 0 auto !important;
+                width: 133.333% !important;
+                max-width: none !important;
+                transform: scale(0.75);
+                transform-origin: top left;
+            }
+            .print-card {
+                border: 1px solid #374151 !important;
+                box-shadow: none !important;
+                border-radius: 2px !important;
+                width: 100% !important;
+                overflow: visible !important;
+            }
+            #tableContainer {
+                width: 100% !important;
+                overflow: visible !important;
+            }
+            .schedule-table {
+                width: 100% !important;
+                table-layout: fixed !important;
+                border-collapse: collapse !important;
+            }
+            .schedule-table th,
+            .schedule-table td {
+                border: 1.2px solid #1f2937 !important;
+                padding: 1.5px 1px !important;
+                font-size: 7.5pt !important;
+                line-height: 1.15 !important;
+                font-weight: 600 !important;
+                word-break: break-word !important;
+                min-width: 0 !important;
+                width: auto !important;
+            }
+            .schedule-table tr {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            .shift-slot {
+                min-height: 13px !important;
+                height: 13px !important;
+                font-size: 7.5pt !important;
+                font-weight: 700 !important;
+                border-radius: 2px !important;
+            }
+            .sub-bottom {
+                font-size: 5.5pt !important;
+                margin-bottom: 1.5px !important;
+            }
+            .sticky-col-1,
+            .sticky-col-2,
+            .sticky-col-3 {
+                position: static !important;
+                box-shadow: none !important;
+                min-width: 0 !important;
+            }
+            .schedule-table th.sticky-col-1,
+            .schedule-table td.sticky-col-1 {
+                width: 24px !important;
+            }
+            .schedule-table th.sticky-col-2,
+            .schedule-table td.sticky-col-2 {
+                width: 38px !important;
+            }
+            .schedule-table th.sticky-col-3,
+            .schedule-table td.sticky-col-3 {
+                width: 145px !important;
+            }
+            .schedule-table tbody tr > td:nth-last-child(4),
+            .schedule-table thead tr:first-child > th:nth-last-child(4),
+            .schedule-table tfoot tr > td:nth-last-child(4) {
+                width: 16px !important;
+                font-size: 6.5pt !important;
+            }
+            .schedule-table tbody tr > td:nth-last-child(3),
+            .schedule-table thead tr:first-child > th:nth-last-child(3),
+            .schedule-table tfoot tr > td:nth-last-child(3) {
+                width: 22px !important;
+                font-size: 6.5pt !important;
+            }
+            .schedule-table tbody tr > td:nth-last-child(2),
+            .schedule-table thead tr:first-child > th:nth-last-child(2),
+            .schedule-table tfoot tr > td:nth-last-child(2) {
+                width: 21px !important;
+                font-size: 6.5pt !important;
+            }
+            .schedule-table tbody tr > td:last-child,
+            .schedule-table thead tr:first-child > th:last-child,
+            .schedule-table tfoot tr > td:last-child {
+                width: 22px !important;
+                font-size: 6.5pt !important;
+            }
+            .print-hide-zero {
+                font-size: 0 !important;
+            }
+            .print-hide-zero * {
+                font-size: 0 !important;
+            }
+        }
+
+        /* Live A4 Landscape Print Preview Modal */
+        .a4-preview-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.72);
+            z-index: 70;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            overflow: auto;
+        }
+        .a4-preview-backdrop.open {
+            display: flex;
+        }
+        .a4-landscape-sheet {
+            width: 297mm;
+            max-width: 98vw;
+            min-height: 210mm;
+            background: #ffffff;
+            color: #111827;
+            border-radius: 4px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.45);
+            padding: 6mm;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .a4-preview-sheet-body {
+            flex: 1 1 auto;
+            display: flex;
+            flex-direction: column;
+        }
+        .a4-preview-scale-75 {
+            width: 117.647%;
+            transform: scale(0.85);
+            transform-origin: top left;
+        }
+        #printPreviewTableWrap {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+        .a4-preview-table {
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: collapse;
+        }
+        .a4-preview-table th,
+        .a4-preview-table td {
+            border: 1.25px solid #1f2937;
+            padding: 3.5px 1.5px;
+            font-size: 12px;
+            line-height: 1.3;
+            font-weight: 700;
+            text-align: center;
+            vertical-align: middle;
+            word-break: break-word;
+        }
+        .a4-preview-slot {
+            min-height: 21px;
+            height: 21px;
+            width: 100%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12.5px;
+            font-weight: 700;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body class="text-gray-800 antialiased">
+
+    <!-- Top Header & Control Panel -->
+    <header class="bg-white shadow-sm border-b border-gray-200 sm:sticky sm:top-0 z-30 no-print">
+        <div class="max-w-full mx-auto px-3 sm:px-4 py-2.5 sm:py-3">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-3">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="bg-blue-600 text-white text-[11px] sm:text-xs font-bold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md shrink-0">IPD PHARMACY</span>
+                        <h1 class="text-base sm:text-xl font-bold text-gray-900 leading-tight">ตารางขอเวรและวันหยุด ผู้ช่วยเภสัชกร</h1>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-gray-600 mt-1.5">
+                        <span>ประจำเดือน</span>
+                        <select id="monthSelect" class="bg-white border border-gray-300 text-blue-700 font-semibold rounded-md px-2 py-0.5 text-xs sm:text-sm focus:ring-blue-500 focus:border-blue-500">
+                            <option value="0">มกราคม</option>
+                            <option value="1">กุมภาพันธ์</option>
+                            <option value="2">มีนาคม</option>
+                            <option value="3">เมษายน</option>
+                            <option value="4">พฤษภาคม</option>
+                            <option value="5">มิถุนายน</option>
+                            <option value="6">กรกฎาคม</option>
+                            <option value="7">สิงหาคม</option>
+                            <option value="8">กันยายน</option>
+                            <option value="9">ตุลาคม</option>
+                            <option value="10">พฤศจิกายน</option>
+                            <option value="11" selected>ธันวาคม</option>
+                        </select>
+
+                        <span>พ.ศ.</span>
+                        <select id="yearSelect" class="bg-white border border-gray-300 text-blue-700 font-semibold rounded-md px-2 py-0.5 text-xs sm:text-sm focus:ring-blue-500 focus:border-blue-500">
+                            <option value="2570" selected>2570</option>
+                            <option value="2571">2571</option>
+                            <option value="2572">2572</option>
+                            <option value="2573">2573</option>
+                            <option value="2574">2574</option>
+                            <option value="2575">2575</option>
+                            <option value="2576">2576</option>
+                            <option value="2577">2577</option>
+                            <option value="2578">2578</option>
+                            <option value="2579">2579</option>
+                        </select>
+
+                        <!-- Active request period selector & badge -->
+                        <button id="setActivePeriodBtn" type="button" title="กำหนดเดือนและ พ.ศ. นี้เป็นรอบเปิดให้ผู้ช่วยขอเวรร่วมกัน" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-2.5 py-1 rounded-md shadow-sm transition">
+                            📌 กำหนดเดือนขอเวร
+                        </button>
+
+                        <span id="activePeriodBadge" class="inline-flex items-center text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full font-semibold">
+                            รอบเปิดขอเวร: ธันวาคม 2570
+                        </span>
+
+                        <!-- Deadline & Scheduler Admin Unlock Control -->
+                        <div class="inline-flex flex-wrap items-center gap-1.5 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-lg">
+                            <span class="text-xs font-semibold text-rose-800">⏳ หมดเขต:</span>
+                            <div class="inline-flex items-center gap-1">
+                                <select id="deadlineDaySelect" title="วันหมดเขต" class="text-xs border border-rose-300 rounded px-1 py-0.5 bg-white text-gray-800 disabled:bg-gray-100 disabled:text-gray-500" disabled>
+                                    <option value="">วัน</option>
+                                </select>
+                                <select id="deadlineMonthSelect" title="เดือนหมดเขต" class="text-xs border border-rose-300 rounded px-1 py-0.5 bg-white text-gray-800 disabled:bg-gray-100 disabled:text-gray-500" disabled>
+                                    <option value="">เดือน</option>
+                                    <option value="0">ม.ค.</option>
+                                    <option value="1">ก.พ.</option>
+                                    <option value="2">มี.ค.</option>
+                                    <option value="3">เม.ย.</option>
+                                    <option value="4">พ.ค.</option>
+                                    <option value="5">มิ.ย.</option>
+                                    <option value="6">ก.ค.</option>
+                                    <option value="7">ส.ค.</option>
+                                    <option value="8">ก.ย.</option>
+                                    <option value="9">ต.ค.</option>
+                                    <option value="10">พ.ย.</option>
+                                    <option value="11">ธ.ค.</option>
+                                </select>
+                                <select id="deadlineYearSelect" title="ปี พ.ศ. หมดเขต" class="text-xs border border-rose-300 rounded px-1 py-0.5 bg-white text-gray-800 disabled:bg-gray-100 disabled:text-gray-500" disabled>
+                                    <option value="">ปี พ.ศ.</option>
+                                    <option value="2569">2569</option>
+                                    <option value="2570">2570</option>
+                                    <option value="2571">2571</option>
+                                    <option value="2572">2572</option>
+                                    <option value="2573">2573</option>
+                                    <option value="2574">2574</option>
+                                    <option value="2575">2575</option>
+                                    <option value="2576">2576</option>
+                                    <option value="2577">2577</option>
+                                    <option value="2578">2578</option>
+                                    <option value="2579">2579</option>
+                                </select>
+                                <button id="clearDeadlineBtn" type="button" title="ล้างวันหมดเขต" class="hidden text-[10px] text-rose-700 hover:text-rose-900 bg-white border border-rose-200 rounded px-1.5 py-0.5">ล้าง</button>
+                            </div>
+                            <span id="deadlineStatusBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">ยังไม่กำหนด</span>
+                            <button id="toggleAdminModeBtn" type="button" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-white hover:bg-rose-100 text-rose-800 border border-rose-300 transition">
+                                🔒 ปลดล็อกผู้จัดเวร
+                            </button>
+                        </div>
+
+                        <span id="monthDaysSummary" class="font-medium text-gray-700">(31 วัน | หยุด OFF สูงสุด 5 วัน/เดือน)</span>
+
+                        <span class="inline-flex items-center text-xs text-gray-700 bg-gray-100 border border-gray-300 px-2 py-0.5 rounded-full font-medium" title="คลิกที่หัวเลขวันที่ในตารางเพื่อสลับเป็นแถบสีเทาอ่อนสำหรับวันหยุดนักขัตฤกษ์เพิ่มเติม">
+                            <span class="w-2.5 h-2.5 rounded-sm bg-[#d1d5db] border border-gray-400 mr-1.5 inline-block"></span> คลิกหัววันที่ = หยุดเพิ่ม (เทาอ่อน)
+                        </span>
+
+                        <span id="connectionStatusBadge" class="inline-flex items-center text-xs text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full font-medium">
+                            <span class="w-2 h-2 rounded-full bg-amber-500 mr-1.5 animate-pulse"></span> กำลังเชื่อมต่อออนไลน์...
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Staff Selection & Utility Actions -->
+                <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 bg-blue-50/70 p-2 rounded-xl border border-blue-100 w-full lg:w-auto lg:max-w-[540px] xl:max-w-none">
+                    <div class="flex items-center gap-1.5 w-full sm:w-auto flex-1 sm:flex-initial">
+                        <label for="currentStaffSelect" class="text-xs sm:text-sm font-semibold text-blue-900 whitespace-nowrap shrink-0">
+                            👤 ผู้ขอเวร:
+                        </label>
+                        <select id="currentStaffSelect" class="flex-1 min-w-0 sm:max-w-[230px] bg-white border border-blue-300 text-gray-900 text-xs sm:text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 p-1.5 font-medium shadow-sm">
+                            <option value="ALL">👀 ดูภาพรวมทั้งหมด (โหมดอ่านอย่างเดียว)</option>
+                        </select>
+                        <button id="quickRenameStaffBtn" type="button" title="แก้ไขชื่อผู้ขอเวรที่เลือกอยู่" class="shrink-0 bg-white hover:bg-blue-50 text-blue-700 border border-blue-300 text-xs font-medium px-2 py-1.5 rounded-lg shadow-sm transition disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+                            ✏️ แก้ชื่อ
+                        </button>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+                        <button id="manageStaffBtn" type="button" class="flex-1 sm:flex-initial justify-center bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 text-xs font-medium px-2.5 py-1.5 rounded-lg shadow-sm transition flex items-center gap-1">
+                            ⚙️ รายชื่อ (10 คน)
+                        </button>
+
+                        <button id="firestoreConfigBtn" type="button" class="flex-1 sm:flex-initial justify-center bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-medium px-2.5 py-1.5 rounded-lg shadow-sm transition flex items-center gap-1">
+                            🔥 ตั้งค่า Firestore
+                        </button>
+
+                        <button id="previewPrintBtn" type="button" class="flex-1 sm:flex-initial justify-center bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-2.5 py-1.5 rounded-lg shadow-sm transition flex items-center gap-1">
+                            👁️ ตัวอย่างพิมพ์ A4
+                        </button>
+
+                        <button id="printScheduleBtn" type="button" class="flex-1 sm:flex-initial justify-center bg-slate-700 hover:bg-slate-800 text-white text-xs font-medium px-3 py-1.5 rounded-lg shadow-sm transition flex items-center gap-1">
+                            🖨️ พิมพ์ A4
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4-Row Shift Symbol Palette Bar -->
+            <div id="paletteBar" class="mt-2.5 pt-2 border-t border-gray-100 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                <div class="flex flex-col gap-1.5 min-w-0">
+                    <!-- แถวที่ 1: วันหยุดและเวรปกติ -->
+                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 sm:flex-wrap">
+                        <span class="text-xs font-semibold text-gray-500 mr-1 shrink-0">สัญลักษณ์:</span>
+
+                        <button type="button" data-code="OFF" class="palette-btn shrink-0 active ring-2 ring-blue-500 bg-yellow-100 hover:bg-yellow-200 text-yellow-900 border border-yellow-400 px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition">
+                            😊 OFF
+                        </button>
+
+                        <button type="button" data-code="V" class="palette-btn shrink-0 bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-300 px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition">
+                            V
+                        </button>
+
+                        <button type="button" data-code="7" class="palette-btn shrink-0 bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            7
+                        </button>
+
+                        <button type="button" data-code="7_17" class="palette-btn shrink-0 bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            7<span class="sub-bottom">17</span>
+                        </button>
+
+                        <button type="button" data-code="8" class="palette-btn shrink-0 bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            8
+                        </button>
+
+                        <button type="button" data-code="8*" class="palette-btn shrink-0 bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            8*
+                        </button>
+
+                        <button type="button" data-code="8k" class="palette-btn shrink-0 bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            8k
+                        </button>
+
+                        <button type="button" data-code="8D" class="palette-btn shrink-0 bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            8D
+                        </button>
+
+                        <button type="button" data-code="9" class="palette-btn shrink-0 bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            9
+                        </button>
+
+                        <button type="button" data-code="9m" class="palette-btn shrink-0 bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            9m
+                        </button>
+                    </div>
+
+                    <!-- แถวที่ 2: กลุ่มเวรดึก (n / N) และปุ่มลบ -->
+                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 sm:flex-wrap">
+                        <span class="text-xs font-semibold text-indigo-700 mr-1 shrink-0">🌙 เวรดึก:</span>
+
+                        <button type="button" data-code="7-17 n" class="palette-btn shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            7<span class="sub-bottom">17</span> n
+                        </button>
+
+                        <button type="button" data-code="7n" class="palette-btn shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            7n
+                        </button>
+
+                        <button type="button" data-code="8*n" class="palette-btn shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            8*n
+                        </button>
+
+                        <button type="button" data-code="8k n" class="palette-btn shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            8k n
+                        </button>
+
+                        <button type="button" data-code="8n" class="palette-btn shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            8n
+                        </button>
+
+                        <button type="button" data-code="9n" class="palette-btn shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            9n
+                        </button>
+
+                        <button type="button" data-code="9m n" class="palette-btn shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            9m n
+                        </button>
+
+                        <button type="button" data-code="N" class="palette-btn shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300 px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition">
+                            N
+                        </button>
+
+                        <button type="button" data-code="CLEAR" class="palette-btn shrink-0 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition">
+                            🗑️
+                        </button>
+                    </div>
+
+                    <!-- แถวที่ 3: สัญลักษณ์ เวรพิเศษ -->
+                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 sm:flex-wrap">
+                        <span class="text-xs font-semibold text-amber-800 mr-1 shrink-0">⭐ เวรพิเศษ:</span>
+
+                        <button type="button" data-code="7 18" class="palette-btn shrink-0 bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-0.5 transition">
+                            7<span class="sub-bottom">18</span>
+                        </button>
+
+                        <button type="button" data-code="8* 18" class="palette-btn shrink-0 bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-0.5 transition">
+                            8*<span class="sub-bottom">18</span>
+                        </button>
+
+                        <button type="button" data-code="8-18" class="palette-btn shrink-0 bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-0.5 transition">
+                            8-<span class="sub-bottom">18</span>
+                        </button>
+                    </div>
+
+                    <!-- แถวที่ 4: เวร ๗ ๘ ๙ -->
+                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 sm:flex-wrap">
+                        <span class="text-xs font-semibold text-pink-800 mr-1 shrink-0">🔢 เวร ๗ ๘ ๙:</span>
+
+                        <button type="button" data-code="๗" class="palette-btn shrink-0 bg-pink-50 hover:bg-pink-100 text-pink-950 border border-pink-300 px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition">
+                            ๗
+                        </button>
+
+                        <button type="button" data-code="๘" class="palette-btn shrink-0 bg-pink-50 hover:bg-pink-100 text-pink-950 border border-pink-300 px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition">
+                            ๘
+                        </button>
+
+                        <button type="button" data-code="๙" class="palette-btn shrink-0 bg-pink-50 hover:bg-pink-100 text-pink-950 border border-pink-300 px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition">
+                            ๙
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Schedule Table Container -->
+    <main class="print-wrapper max-w-full mx-auto px-2 sm:px-4 py-3 sm:py-4">
+        <div class="print-card bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+            <div class="px-3 sm:px-4 py-2 bg-gray-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600 no-print">
+                <span id="helperHint" class="font-medium text-blue-800">💡 กรุณาเลือกชื่อของคุณด้านบนเพื่อเริ่มขอเวร</span>
+                <span>คลิกช่องวันที่ของตนเองเพื่อเลือกเวร/วันหยุด (ขอ OFF ได้สูงสุด 5 วัน/เดือน)</span>
+            </div>
+            <div id="tableContainer" class="w-full overflow-x-auto">
+                <table id="scheduleTable" class="schedule-table w-full border-collapse text-xs">
+                    <thead id="scheduleHead"></thead>
+                    <tbody id="scheduleBody"></tbody>
+                    <tfoot id="scheduleFoot"></tfoot>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- Cell Symbol Picker Popover -->
+    <div id="cellSymbolPopover" class="cell-picker-popover hidden no-print" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b border-gray-200">
+            <span id="popoverCellTitle" class="text-xs font-bold text-gray-800 truncate"></span>
+            <button id="closeCellPopover" type="button" class="text-gray-400 hover:text-gray-700 text-xs font-bold px-1.5 py-0.5 rounded">✕</button>
+        </div>
+        <p id="popoverNightHint" class="hidden text-[11px] text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-md px-2 py-1 mb-2">
+            🌙 วันถัดจากเวรดึก: เลือกต่อได้เฉพาะ <strong>N</strong> หรือเว้นว่างเพื่อพัก
+        </p>
+        <div id="offReasonBox" class="hidden mb-2 bg-slate-50 border border-slate-200 rounded-lg p-2">
+            <label for="offReasonInput" id="reasonInputLabel" class="block text-[11px] font-semibold text-amber-900 mb-1">เหตุผลขอหยุด OFF:</label>
+            <input id="offReasonInput" type="text" placeholder="ระบุเหตุผล..." class="w-full text-xs bg-white border border-amber-300 rounded-lg px-2 py-1.5 focus:ring-amber-500 focus:border-amber-500">
+            <div class="flex items-center justify-between gap-2 mt-2">
+                <span id="reasonErrorHint" class="hidden text-[10px] font-semibold text-red-600">กรุณาระบุเหตุผลก่อน</span>
+                <button id="confirmReasonOkBtn" type="button" class="ml-auto px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition">
+                    OK
+                </button>
+            </div>
+        </div>
+        <div id="popoverSymbolGrid" class="grid grid-cols-4 gap-1.5"></div>
+    </div>
+
+    <!-- Admin PIN Modal -->
+    <div id="adminPinModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50 no-print">
+        <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 border border-gray-200">
+            <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-gray-100">
+                <h2 class="text-sm font-bold text-gray-900">🔐 ปลดล็อกโหมดผู้จัดเวร</h2>
+                <button id="closeAdminPinModal" type="button" class="text-gray-400 hover:text-gray-700 text-sm font-bold">✕</button>
+            </div>
+            <p class="text-xs text-gray-600 mb-3">กรอกรหัส PIN ผู้จัดเวรเพื่อตั้งวันหมดเขตหรือแก้ไขข้อมูลหลังหมดเขต</p>
+            <input id="adminPinInput" type="password" maxlength="10" placeholder="กรอกรหัส PIN" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 mb-4 focus:ring-blue-500 focus:border-blue-500">
+            <div class="flex justify-end gap-2">
+                <button id="cancelAdminPinModal" type="button" class="px-3 py-1.5 text-xs font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg">ยกเลิก</button>
+                <button id="confirmAdminPinBtn" type="button" class="px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg">ยืนยัน</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Staff Management Modal -->
+    <div id="staffModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50 no-print">
+        <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-5 border border-gray-200 max-h-[88vh] flex flex-col">
+            <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-gray-100">
+                <h2 class="text-base font-bold text-gray-900">⚙️ จัดการรายชื่อผู้ช่วยเภสัชกร</h2>
+                <button id="closeStaffModal" type="button" class="text-gray-400 hover:text-gray-700 text-sm font-bold">✕</button>
+            </div>
+            <div id="staffEditList" class="space-y-2 overflow-y-auto flex-1 pr-1"></div>
+            <div class="flex justify-end gap-2 pt-3 mt-3 border-t border-gray-100">
+                <button id="cancelStaffModal" type="button" class="px-3 py-1.5 text-xs font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg">ยกเลิก</button>
+                <button id="saveStaffModal" type="button" class="px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg">บันทึกรายชื่อ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firestore Configuration Modal -->
+    <div id="firestoreModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50 no-print">
+        <div class="bg-white rounded-2xl shadow-xl max-w-xl w-full p-5 border border-gray-200">
+            <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-gray-100">
+                <h2 class="text-base font-bold text-gray-900">🔥 ตั้งค่าการเชื่อมต่อ Firebase Firestore</h2>
+                <button id="closeFirestoreModal" type="button" class="text-gray-400 hover:text-gray-700 text-sm font-bold">✕</button>
+            </div>
+            <p class="text-xs text-gray-600 mb-2">วางข้อมูล Firebase Config (JSON หรือ Object) เพื่อเชื่อมต่อฐานข้อมูลร่วมกัน:</p>
+            <textarea id="firestoreConfigInput" rows="8" class="w-full text-xs font-mono border border-gray-300 rounded-lg p-2.5 mb-3 focus:ring-emerald-500 focus:border-emerald-500"></textarea>
+            <div id="firestoreTestResult" class="hidden mb-3"></div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <button id="testFirestoreConnBtn" type="button" class="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg">ทดสอบการเชื่อมต่อ</button>
+                    <button id="resetFirestoreConfigBtn" type="button" class="px-3 py-1.5 text-xs font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg">รีเซ็ตค่าเริ่มต้น</button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="cancelFirestoreModal" type="button" class="px-3 py-1.5 text-xs font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg">ปิด</button>
+                    <button id="saveFirestoreConfigBtn" type="button" class="px-4 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg">บันทึกและเชื่อมต่อ</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Live A4 Landscape Print Preview Modal -->
+    <div id="printPreviewModal" class="a4-preview-backdrop no-print">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-[98vw] w-full max-h-[95vh] flex flex-col overflow-hidden border border-gray-200">
+            <div class="px-4 py-2.5 bg-slate-800 text-white flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 text-xs sm:text-sm font-semibold">
+                    <span>👁️ ตัวอย่างก่อนพิมพ์ A4 แนวนอน</span>
+                    <span id="previewPeriodLabel" class="bg-slate-700 px-2.5 py-0.5 rounded-full text-xs"></span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="triggerPrintFromPreviewBtn" type="button" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">🖨️ สั่งพิมพ์ทันที</button>
+                    <button id="closePrintPreviewBtn" type="button" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">ปิดหน้าต่าง</button>
+                </div>
+            </div>
+            <div class="p-3 sm:p-5 overflow-auto bg-gray-200 flex-1 flex justify-center">
+                <div class="a4-landscape-sheet">
+                    <div class="a4-preview-sheet-body">
+                        <div class="a4-preview-scale-75">
+                            <div class="grid grid-cols-12 items-start gap-2 mb-2 text-gray-900">
+                                <div class="col-span-5 text-left leading-snug">
+                                    <div class="font-bold text-sm sm:text-[15px]">รพ. ชล. 25 โรงพยาบาลเซนต์หลุยส์</div>
+                                    <div class="text-[11.5px] font-semibold">วันปฏิบัติงาน วันหยุด วันลา ของพนักงานประจำ</div>
+                                    <div id="printPreviewSubtitle" class="text-[11.5px] font-semibold"></div>
+                                </div>
+                                <div class="col-span-4 text-left text-[11.5px] font-medium leading-relaxed pt-0.5">
+                                    <div>ผู้จัดการแผนก ........................................................</div>
+                                    <div>ผู้อำนวยการฝ่ายสนับสนุนการแพทย์ ............................</div>
+                                </div>
+                                <div class="col-span-3 text-left text-[11.5px] font-medium leading-relaxed pt-0.5">
+                                    <div>วันที่ ....................................</div>
+                                    <div>วันที่ ....................................</div>
+                                </div>
+                            </div>
+                            <div id="printPreviewTableWrap"></div>
+                        </div>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-gray-300 flex items-center justify-between text-[9px] text-gray-500">
+                        <span>* หมายเหตุ: หยุด OFF สูงสุด 5 วัน/เดือน | วันถัดจากเวรดึกขอต่อได้เฉพาะ N หรือเว้นว่าง</span>
+                        <span id="printPreviewGeneratedAt"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Non-blocking Toast Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-gray-900 text-white text-xs px-4 py-2.5 rounded-xl shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 z-50 flex items-center gap-2">
+        <span id="toastIcon">✅</span>
+        <span id="toastMsg">บันทึกข้อมูลเรียบร้อย</span>
+    </div>
+
+    <script>
+        /* =========================================================================
+         * 1. Constants & Reference Data
+         * ========================================================================= */
+        const LOCAL_STORAGE_KEY = 'ipd_shift_scheduler_data_v1';
+        const FIRESTORE_CONFIG_STORAGE_KEY = 'ipd_shift_custom_firebase_config_v1';
+        const DEFAULT_EMBEDDED_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyAuLmnkILds-Wm4o16ihEmh-H3ALPiLhJo",
+            authDomain: "ipd-shift.firebaseapp.com",
+            projectId: "ipd-shift",
+            storageBucket: "ipd-shift.firebasestorage.app",
+            messagingSenderId: "1080745049885",
+            appId: "1:1080745049885:web:18807d6ad6db8063336bf4",
+            measurementId: "G-EPP4ZYHNJQ"
+        };
+
+        const MAX_OFF_PER_MONTH = 5;
+        const ADMIN_PIN = '1234';
+        const EXCLUSIVE_NIGHT_CODES = new Set(['7-17 n', '7n', '8n', '8*n', '8k n', '9n', '9m n', 'N']);
+        const MORNING_SHIFT_CODES = new Set(['7', '7_17', '7 18', '8', '8*', '8* 18', '8-18', '8k', '8D', '9', '9m', '๗', '๘', '๙']);
+        const MONTH_NAMES_TH = [
+            'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
+            'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
+        ];
+        const DAY_NAMES = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+
+        // Symbol options for cell popover: 7 18, 8* 18, 8-18 in amber/orange, ๗ ๘ ๙ in pink
+        const SYMBOL_OPTIONS = [
+            { code: 'OFF', label: '😊', cls: 'bg-yellow-100 border-yellow-500 text-yellow-900' },
+            { code: 'V', label: 'V', cls: 'bg-teal-100 border-teal-600 text-teal-900' },
+            { code: '7', label: '7', cls: 'bg-white border-gray-400 text-gray-800' },
+            { code: '7_17', label: '7₁₇', cls: 'bg-white border-gray-400 text-gray-800' },
+            { code: '7 18', label: '7₁₈', cls: 'bg-amber-50 border-amber-300 text-amber-950' },
+            { code: '8* 18', label: '8*₁₈', cls: 'bg-amber-50 border-amber-300 text-amber-950' },
+            { code: '8-18', label: '8-₁₈', cls: 'bg-amber-50 border-amber-300 text-amber-950' },
+            { code: '๗', label: '๗', cls: 'bg-pink-50 border-pink-300 text-pink-950' },
+            { code: '๘', label: '๘', cls: 'bg-pink-50 border-pink-300 text-pink-950' },
+            { code: '๙', label: '๙', cls: 'bg-pink-50 border-pink-300 text-pink-950' },
+            { code: '7-17 n', label: '7₁₇ n', cls: 'bg-indigo-100 border-indigo-500 text-indigo-900' },
+            { code: '7n', label: '7n', cls: 'bg-indigo-100 border-indigo-500 text-indigo-900' },
+            { code: '8', label: '8', cls: 'bg-white border-gray-400 text-gray-800' },
+            { code: '8*', label: '8*', cls: 'bg-white border-gray-400 text-gray-800' },
+            { code: '8*n', label: '8*n', cls: 'bg-indigo-100 border-indigo-500 text-indigo-900' },
+            { code: '8k', label: '8k', cls: 'bg-white border-gray-400 text-gray-800' },
+            { code: '8k n', label: '8k n', cls: 'bg-indigo-100 border-indigo-500 text-indigo-900' },
+            { code: '8D', label: '8D', cls: 'bg-white border-gray-400 text-gray-800' },
+            { code: '8n', label: '8n', cls: 'bg-indigo-100 border-indigo-500 text-indigo-900' },
+            { code: '9', label: '9', cls: 'bg-white border-gray-400 text-gray-800' },
+            { code: '9n', label: '9n', cls: 'bg-indigo-100 border-indigo-500 text-indigo-900' },
+            { code: '9m', label: '9m', cls: 'bg-white border-gray-400 text-gray-800' },
+            { code: '9m n', label: '9m n', cls: 'bg-indigo-100 border-indigo-500 text-indigo-900' },
+            { code: 'N', label: 'N', cls: 'bg-indigo-100 border-indigo-600 text-indigo-900' },
+            { code: 'CLEAR', label: 'ลบ', cls: 'bg-red-50 border-red-300 text-red-700 col-span-4' }
+        ];
+
+        const HOLIDAY_MAP = {
+            '2569-11': { 5: 'วันพ่อแห่งชาติ', 10: 'วันรัฐธรรมนูญ', 31: 'วันสิ้นปี' },
+            '2570-0': { 1: 'วันขึ้นปีใหม่' },
+            '2570-1': { 20: 'วันมาฆบูชา' },
+            '2570-3': { 6: 'วันจักรี', 13: 'วันสงกรานต์', 14: 'วันสงกรานต์', 15: 'วันสงกรานต์' },
+            '2570-4': { 1: 'วันแรงงานแห่งชาติ', 4: 'วันฉัตรมงคล', 20: 'วันวิสาขบูชา' },
+            '2570-6': { 19: 'วันอาสาฬหบูชา', 28: 'วันเฉลิมพระชนมพรรษา ร.10' },
+            '2570-7': { 12: 'วันแม่แห่งชาติ' },
+            '2570-9': { 13: 'วันนวมินทรมหาราช', 23: 'วันปิยมหาราช' }
+        };
+
+        const DEFAULT_STAFF = [
+            { id: 's1', code: '6401', name: 'คุณสมหญิง ใจดี' },
+            { id: 's2', code: '1757', name: 'คุณกนกวรรณ รักษ์งาน' },
+            { id: 's3', code: '6512', name: 'คุณวิภาดา สุขสันต์' },
+            { id: 's4', code: '6608', name: 'คุณปิยะนุช มั่นคง' },
+            { id: 's5', code: '6841', name: 'คุณชุติมา แสงทอง' },
+            { id: 's6', code: '7542', name: 'คุณนภาพร ศรีวิไล' },
+            { id: 's7', code: '7719', name: 'คุณอรทัย บุญมี' },
+            { id: 's8', code: '7840', name: 'คุณเจนจิรา พงศ์ไพบูลย์' },
+            { id: 's9', code: '7903', name: 'คุณธัญญารัตน์ แก้วใส' },
+            { id: 's10', code: '8011', name: 'คุณธนพร เจริญสุข' }
+        ];
+
+        /* =========================================================================
+         * 2. State & DOM References
+         * ========================================================================= */
+        let selectedMonth = 11;
+        let selectedYearBE = 2570;
+        let activeRequestPeriod = { month: 11, yearBE: 2570 };
+        let staffList = JSON.parse(JSON.stringify(DEFAULT_STAFF));
+        let allSchedulesByPeriod = {};
+        let customHolidaysByPeriod = {};
+        let offReasonsByPeriod = {};
+        let requestDeadline = '';
+        let isAdminUnlocked = false;
+        let scheduleData = {};
+        let offReasonsData = {};
+        let selectedStaffId = 'ALL';
+        let selectedBrush = 'OFF';
+        let activeCellTarget = null;
+        let pendingReasonCode = null;
+        let cloudSyncHandler = null;
+        let cloudTestHandler = null;
+        let toastTimer = null;
+
+        const monthSelect = document.getElementById('monthSelect');
+        const yearSelect = document.getElementById('yearSelect');
+        const monthDaysSummary = document.getElementById('monthDaysSummary');
+        const currentStaffSelect = document.getElementById('currentStaffSelect');
+        const quickRenameStaffBtn = document.getElementById('quickRenameStaffBtn');
+        const manageStaffBtn = document.getElementById('manageStaffBtn');
+        const scheduleHead = document.getElementById('scheduleHead');
+        const scheduleBody = document.getElementById('scheduleBody');
+        const scheduleFoot = document.getElementById('scheduleFoot');
+        const helperHint = document.getElementById('helperHint');
+        const connectionStatusBadge = document.getElementById('connectionStatusBadge');
+        const cellSymbolPopover = document.getElementById('cellSymbolPopover');
+        const popoverCellTitle = document.getElementById('popoverCellTitle');
+        const popoverSymbolGrid = document.getElementById('popoverSymbolGrid');
+        const popoverNightHint = document.getElementById('popoverNightHint');
+        const offReasonBox = document.getElementById('offReasonBox');
+        const offReasonInput = document.getElementById('offReasonInput');
+        const reasonInputLabel = document.getElementById('reasonInputLabel');
+        const reasonErrorHint = document.getElementById('reasonErrorHint');
+        const confirmReasonOkBtn = document.getElementById('confirmReasonOkBtn');
+        const deadlineDaySelect = document.getElementById('deadlineDaySelect');
+        const deadlineMonthSelect = document.getElementById('deadlineMonthSelect');
+        const deadlineYearSelect = document.getElementById('deadlineYearSelect');
+        const clearDeadlineBtn = document.getElementById('clearDeadlineBtn');
+        const deadlineStatusBadge = document.getElementById('deadlineStatusBadge');
+        const toggleAdminModeBtn = document.getElementById('toggleAdminModeBtn');
+        const adminPinModal = document.getElementById('adminPinModal');
+        const adminPinInput = document.getElementById('adminPinInput');
+
+        /* =========================================================================
+         * 3. Deadline, Persistence & Period Helpers
+         * ========================================================================= */
+        function populateDeadlineDays(yearBE, monthIndex, selectedDay = '') {
+            let maxDays = 31;
+            if (yearBE && monthIndex !== '' && monthIndex !== null && !Number.isNaN(Number(monthIndex))) {
+                const yearAD = Number(yearBE) - 543;
+                maxDays = new Date(yearAD, Number(monthIndex) + 1, 0).getDate();
+            }
+            let html = '<option value="">วัน</option>';
+            for (let d = 1; d <= maxDays; d++) {
+                const sel = String(selectedDay) === String(d) ? ' selected' : '';
+                html += `<option value="${d}"${sel}>${d}</option>`;
+            }
+            deadlineDaySelect.innerHTML = html;
+        }
+
+        function formatDeadlineThai(dateStr) {
+            if (!dateStr) return '';
+            const parts = dateStr.split('-');
+            if (parts.length !== 3) return dateStr;
+            const yearBE = Number(parts[0]) + 543;
+            const monthIdx = Number(parts[1]) - 1;
+            const day = Number(parts[2]);
+            return `${day} ${MONTH_NAMES_TH[monthIdx] || ''} ${yearBE}`;
+        }
+
+        function isDeadlinePassed() {
+            if (!requestDeadline) return false;
+            const today = new Date();
+            const yyyy = today.getFullYear();
+            const mm = String(today.getMonth() + 1).padStart(2, '0');
+            const dd = String(today.getDate()).padStart(2, '0');
+            const todayStr = `${yyyy}-${mm}-${dd}`;
+            return todayStr > requestDeadline;
+        }
+
+        function isEditingLocked() {
+            return isDeadlinePassed() && !isAdminUnlocked;
+        }
+
+        function updateDeadlineUI() {
+            if (requestDeadline && /^\d{4}-\d{2}-\d{2}$/.test(requestDeadline)) {
+                const [y, m, d] = requestDeadline.split('-');
+                const yBE = String(Number(y) + 543);
+                const mIdx = String(Number(m) - 1);
+                const dayNum = String(Number(d));
+                deadlineYearSelect.value = yBE;
+                deadlineMonthSelect.value = mIdx;
+                populateDeadlineDays(yBE, mIdx, dayNum);
+                deadlineDaySelect.value = dayNum;
+            } else {
+                deadlineYearSelect.value = '';
+                deadlineMonthSelect.value = '';
+                populateDeadlineDays('', '', '');
+                deadlineDaySelect.value = '';
+            }
+
+            deadlineDaySelect.disabled = !isAdminUnlocked;
+            deadlineMonthSelect.disabled = !isAdminUnlocked;
+            deadlineYearSelect.disabled = !isAdminUnlocked;
+            if (isAdminUnlocked && requestDeadline) {
+                clearDeadlineBtn.classList.remove('hidden');
+            } else {
+                clearDeadlineBtn.classList.add('hidden');
+            }
+
+            if (isAdminUnlocked) {
+                toggleAdminModeBtn.textContent = '🔓 ล็อกกลับ (โหมดผู้จัดเวร)';
+                toggleAdminModeBtn.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 transition';
+            } else {
+                toggleAdminModeBtn.textContent = '🔒 ปลดล็อกผู้จัดเวร';
+                toggleAdminModeBtn.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-md bg-white hover:bg-rose-100 text-rose-800 border border-rose-300 transition';
+            }
+
+            if (!requestDeadline) {
+                deadlineStatusBadge.textContent = 'ยังไม่กำหนด';
+                deadlineStatusBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600';
+            } else if (isDeadlinePassed()) {
+                deadlineStatusBadge.textContent = isAdminUnlocked ? 'หมดเขต (ผู้จัดเวรปลดล็อกอยู่)' : 'หมดเขตขอเวรแล้ว (ล็อก)';
+                deadlineStatusBadge.className = isAdminUnlocked
+                    ? 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800'
+                    : 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-600 text-white';
+            } else {
+                deadlineStatusBadge.textContent = 'เปิดให้ขอเวร';
+                deadlineStatusBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+            }
+        }
+
+        function loadLocalState() {
+            try {
+                const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed.staffList) && parsed.staffList.length > 0) {
+                    staffList = parsed.staffList;
+                }
+                if (parsed.periods && typeof parsed.periods === 'object') {
+                    allSchedulesByPeriod = parsed.periods;
+                }
+                if (parsed.customHolidays && typeof parsed.customHolidays === 'object') {
+                    customHolidaysByPeriod = parsed.customHolidays;
+                }
+                if (parsed.offReasons && typeof parsed.offReasons === 'object') {
+                    offReasonsByPeriod = parsed.offReasons;
+                }
+                if (typeof parsed.requestDeadline === 'string') {
+                    requestDeadline = parsed.requestDeadline;
+                }
+                if (
+                    parsed.activeRequestPeriod &&
+                    typeof parsed.activeRequestPeriod.month === 'number' &&
+                    typeof parsed.activeRequestPeriod.yearBE === 'number'
+                ) {
+                    activeRequestPeriod = parsed.activeRequestPeriod;
+                    selectedMonth = activeRequestPeriod.month;
+                    selectedYearBE = activeRequestPeriod.yearBE;
+                }
+            } catch (err) {
+                console.warn('Local state load error:', err);
+            }
+        }
+
+        function saveLocalState() {
+            try {
+                localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({
+                    staffList,
+                    periods: allSchedulesByPeriod,
+                    customHolidays: customHolidaysByPeriod,
+                    offReasons: offReasonsByPeriod,
+                    requestDeadline,
+                    activeRequestPeriod,
+                    updatedAt: new Date().toISOString()
+                }));
+            } catch (err) {
+                console.warn('Local state save error:', err);
+            }
+        }
+
+        function persistData() {
+            saveLocalState();
+            if (typeof cloudSyncHandler === 'function') {
+                cloudSyncHandler({
+                    staffList,
+                    periods: allSchedulesByPeriod,
+                    customHolidays: customHolidaysByPeriod,
+                    offReasons: offReasonsByPeriod,
+                    requestDeadline,
+                    activeRequestPeriod
+                });
+            }
+        }
+
+        function updateActivePeriodBadgeUI() {
+            const badge = document.getElementById('activePeriodBadge');
+            if (!badge) return;
+            const monthName = MONTH_NAMES_TH[activeRequestPeriod.month] || '';
+            const label = `${monthName} ${activeRequestPeriod.yearBE}`;
+            const isMatchingCurrent =
+                activeRequestPeriod.month === selectedMonth &&
+                activeRequestPeriod.yearBE === selectedYearBE;
+            badge.textContent = `รอบเปิดขอเวร: ${label}`;
+            badge.className = isMatchingCurrent
+                ? 'inline-flex items-center text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full font-semibold'
+                : 'inline-flex items-center text-xs text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full font-medium';
+        }
+
+        /* =========================================================================
+         * 4. Calendar, Holiday & Shift Logic
+         * ========================================================================= */
+        function getPeriodKey() {
+            return `${selectedYearBE}-${selectedMonth}`;
+        }
+
+        function getDaysInSelectedMonth() {
+            const yearAD = selectedYearBE - 543;
+            return new Date(yearAD, selectedMonth + 1, 0).getDate();
+        }
+
+        function getStartDayIndex() {
+            const yearAD = selectedYearBE - 543;
+            return new Date(yearAD, selectedMonth, 1).getDay();
+        }
+
+        function getHolidaysForPeriod() {
+            return HOLIDAY_MAP[getPeriodKey()] || {};
+        }
+
+        function getCustomHolidaysForPeriod() {
+            const key = getPeriodKey();
+            return Array.isArray(customHolidaysByPeriod[key]) ? customHolidaysByPeriod[key] : [];
+        }
+
+        function isCustomHoliday(day) {
+            return getCustomHolidaysForPeriod().includes(day);
+        }
+
+        function toggleCustomHolidayDay(day) {
+            const key = getPeriodKey();
+            const currentList = Array.isArray(customHolidaysByPeriod[key]) ? [...customHolidaysByPeriod[key]] : [];
+            const idx = currentList.indexOf(day);
+            let added = false;
+
+            if (idx >= 0) {
+                currentList.splice(idx, 1);
+            } else {
+                currentList.push(day);
+                currentList.sort((a, b) => a - b);
+                added = true;
+            }
+
+            if (currentList.length > 0) {
+                customHolidaysByPeriod[key] = currentList;
+            } else {
+                delete customHolidaysByPeriod[key];
+            }
+
+            renderTableHeader();
+            renderTableBody();
+            renderTableFooter();
+            persistData();
+
+            if (added) {
+                showToast(`ตั้งวันที่ ${day} ${MONTH_NAMES_TH[selectedMonth]} เป็นวันหยุดเพิ่มเติม (แถบเทาอ่อน)`, '🩶');
+            } else {
+                showToast(`ยกเลิกแถบเทาอ่อนของวันที่ ${day} ${MONTH_NAMES_TH[selectedMonth]} แล้ว`, '↩️');
+            }
+        }
+
+        function isAutoRestAfterNight(staffId, day) {
+            if (day <= 1) return false;
+            const prevCode = scheduleData[`${staffId}_${day - 1}`] || '';
+            return EXCLUSIVE_NIGHT_CODES.has(prevCode);
+        }
+
+        function syncActiveScheduleData() {
+            const key = getPeriodKey();
+            if (!allSchedulesByPeriod || typeof allSchedulesByPeriod !== 'object') {
+                allSchedulesByPeriod = {};
+            }
+            if (!offReasonsByPeriod || typeof offReasonsByPeriod !== 'object') {
+                offReasonsByPeriod = {};
+            }
+            if (!allSchedulesByPeriod[key]) {
+                allSchedulesByPeriod[key] = {};
+            }
+            if (!offReasonsByPeriod[key]) {
+                offReasonsByPeriod[key] = {};
+            }
+            scheduleData = allSchedulesByPeriod[key];
+            offReasonsData = offReasonsByPeriod[key];
+        }
+
+        function updatePeriodInfoUI() {
+            const daysCount = getDaysInSelectedMonth();
+            monthDaysSummary.textContent = `(${daysCount} วัน | หยุด OFF สูงสุด ${MAX_OFF_PER_MONTH} วัน/เดือน)`;
+        }
+
+        function renderStaffDropdown() {
+            const prevSelected = selectedStaffId;
+            let optionsHtml = `<option value="ALL">👀 ดูภาพรวมทั้งหมด (โหมดอ่านอย่างเดียว)</option>`;
+            staffList.forEach((staff, idx) => {
+                optionsHtml += `<option value="${staff.id}">${idx + 1}. ${staff.name} (${staff.code})</option>`;
+            });
+            currentStaffSelect.innerHTML = optionsHtml;
+
+            const exists = prevSelected === 'ALL' || staffList.some(s => s.id === prevSelected);
+            selectedStaffId = exists ? prevSelected : 'ALL';
+            currentStaffSelect.value = selectedStaffId;
+            quickRenameStaffBtn.disabled = selectedStaffId === 'ALL';
+            manageStaffBtn.textContent = `⚙️ รายชื่อ (${staffList.length} คน)`;
+        }
+
+        function showToast(msg, icon = '✅') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').textContent = msg;
+            document.getElementById('toastIcon').textContent = icon;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 2500);
+        }
+
+        function getDayInfo(day) {
+            const startIdx = getStartDayIndex();
+            const dayOfWeekIndex = (startIdx + day - 1) % 7;
+            const dayName = DAY_NAMES[dayOfWeekIndex];
+            const isWeekend = dayOfWeekIndex === 0 || dayOfWeekIndex === 6;
+            const holidays = getHolidaysForPeriod();
+            const isHoliday = Boolean(holidays[day]);
+            const isCustomHolidayDay = isCustomHoliday(day);
+            return { dayName, isWeekend, isHoliday, isCustomHolidayDay };
+        }
+
+        /* =========================================================================
+         * 5. Main Table Rendering, Popover & Totals
+         * ========================================================================= */
+        function renderTableHeader() {
+            const daysInMonth = getDaysInSelectedMonth();
+            let row1 = `
+                <tr class="bg-gray-100 text-gray-800 font-bold">
+                    <th rowspan="2" class="sticky-col-1 w-9 min-w-[36px] py-2 bg-gray-100">ลำดับ</th>
+                    <th rowspan="2" class="sticky-col-2 w-13 min-w-[52px] py-2 bg-gray-100">รหัส</th>
+                    <th rowspan="2" class="sticky-col-3 w-40 min-w-[150px] py-2 bg-gray-100 text-left px-3">ชื่อ - นามสกุล</th>
+            `;
+            let row2 = `<tr class="bg-gray-50 text-gray-700 font-semibold">`;
+
+            for (let d = 1; d <= daysInMonth; d++) {
+                const { dayName, isWeekend, isHoliday, isCustomHolidayDay } = getDayInfo(d);
+                let colClass = 'holiday-header-btn';
+                if (isCustomHolidayDay) colClass += ' custom-holiday-col';
+                else if (isHoliday) colClass += ' holiday-col text-red-800';
+                else if (isWeekend) colClass += ' weekend-col text-gray-800';
+
+                const headerTitle = isCustomHolidayDay
+                    ? `วันที่ ${d} (วันหยุดเพิ่มเติม - แถบเทาอ่อน) คลิกเพื่อยกเลิก`
+                    : `คลิกเพื่อสลับวันที่ ${d} เป็นวันหยุดเพิ่มเติม (แถบเทาอ่อน)`;
+
+                row1 += `<th data-toggle-holiday-day="${d}" title="${headerTitle}" class="min-w-[38px] py-1.5 ${colClass}">${d}</th>`;
+                row2 += `<th data-toggle-holiday-day="${d}" title="${headerTitle}" class="py-1 text-[11px] ${colClass}">${dayName}</th>`;
+            }
+
+            row1 += `
+                <th rowspan="2" class="min-w-[36px] bg-yellow-50 text-yellow-900 px-1 text-[11px]">off</th>
+                <th rowspan="2" class="min-w-[48px] bg-blue-50 text-blue-900 px-1 text-[10.5px] leading-tight">จน.<br>OT(ชม)</th>
+                <th rowspan="2" class="min-w-[46px] bg-amber-50 text-amber-900 px-1 text-[10.5px] leading-tight">ชม.<br>ที่ค้าง</th>
+                <th rowspan="2" class="min-w-[48px] bg-emerald-50 text-emerald-900 px-1 text-[10.5px] leading-tight">สรุป<br>ชม.OT</th>
+            </tr>`;
+            row2 += `</tr>`;
+
+            scheduleHead.innerHTML = row1 + row2;
+
+            scheduleHead.querySelectorAll('[data-toggle-holiday-day]').forEach(thEl => {
+                thEl.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    closeCellPopover();
+                    const targetDay = parseInt(thEl.getAttribute('data-toggle-holiday-day'), 10);
+                    if (!Number.isNaN(targetDay)) {
+                        toggleCustomHolidayDay(targetDay);
+                    }
+                });
+            });
+        }
+
+        function openCellPopover(staffId, day, anchorEl) {
+            const staff = staffList.find(s => s.id === staffId);
+            activeCellTarget = { staffId, day };
+            pendingReasonCode = null;
+
+            const { dayName } = getDayInfo(day);
+            const afterNight = isAutoRestAfterNight(staffId, day);
+            const currentCode = scheduleData[`${staffId}_${day}`] || '';
+            popoverCellTitle.textContent = `${staff?.name || ''} • ${dayName} ${day} ${MONTH_NAMES_TH[selectedMonth]}`;
+            if (afterNight) {
+                popoverNightHint.classList.remove('hidden');
+            } else {
+                popoverNightHint.classList.add('hidden');
+            }
+            offReasonInput.value = (currentCode === 'OFF' || currentCode === 'V') ? (offReasonsData[`${staffId}_${day}`] || '') : '';
+            if (currentCode === 'OFF' || currentCode === 'V') {
+                pendingReasonCode = currentCode;
+                syncOffReasonVisibility(true, currentCode);
+            } else {
+                syncOffReasonVisibility(false);
+            }
+            renderPopoverButtons(staffId, day, afterNight);
+
+            cellSymbolPopover.classList.remove('hidden');
+
+            const rect = anchorEl.getBoundingClientRect();
+            const popRect = cellSymbolPopover.getBoundingClientRect();
+            const margin = 8;
+            let left = rect.left + (rect.width / 2) - (popRect.width / 2);
+            let top = rect.bottom + 6;
+
+            if (left < margin) left = margin;
+            if (left + popRect.width > window.innerWidth - margin) {
+                left = window.innerWidth - popRect.width - margin;
+            }
+            if (top + popRect.height > window.innerHeight - margin) {
+                top = Math.max(margin, rect.top - popRect.height - 6);
+            }
+
+            cellSymbolPopover.style.left = `${left}px`;
+            cellSymbolPopover.style.top = `${top}px`;
+        }
+
+        function closeCellPopover() {
+            cellSymbolPopover.classList.add('hidden');
+            activeCellTarget = null;
+            pendingReasonCode = null;
+            if (reasonErrorHint) reasonErrorHint.classList.add('hidden');
+            if (offReasonBox) offReasonBox.classList.add('hidden');
+        }
+
+        function syncOffReasonVisibility(show, modeCode = 'OFF') {
+            if (reasonErrorHint) reasonErrorHint.classList.add('hidden');
+            if (show) {
+                if (modeCode === 'V') {
+                    reasonInputLabel.textContent = 'ระบุเหตุผลขอเวร V *';
+                    reasonInputLabel.className = 'block text-[11px] font-semibold text-teal-900 mb-1';
+                    offReasonInput.className = 'w-full text-xs bg-white border border-teal-400 rounded-lg px-2 py-1.5 focus:ring-teal-500 focus:border-teal-500';
+                    offReasonInput.placeholder = 'ระบุเหตุผลขอเวร V...';
+                } else {
+                    reasonInputLabel.textContent = 'ระบุเหตุผลขอหยุด OFF *';
+                    reasonInputLabel.className = 'block text-[11px] font-semibold text-amber-900 mb-1';
+                    offReasonInput.className = 'w-full text-xs bg-white border border-amber-400 rounded-lg px-2 py-1.5 focus:ring-amber-500 focus:border-amber-500';
+                    offReasonInput.placeholder = 'ระบุเหตุผลขอหยุด OFF...';
+                }
+                offReasonBox.classList.remove('hidden');
+            } else {
+                offReasonBox.classList.add('hidden');
+            }
+        }
+
+        function submitReasonWithOk() {
+            if (!activeCellTarget || !pendingReasonCode) return;
+            const reasonText = (offReasonInput.value || '').trim();
+            if (!reasonText) {
+                if (reasonErrorHint) reasonErrorHint.classList.remove('hidden');
+                offReasonInput.focus();
+                showToast(
+                    pendingReasonCode === 'V'
+                        ? 'กรุณาระบุเหตุผลขอเวร V ก่อนกด OK'
+                        : 'กรุณาระบุเหตุผลขอหยุด OFF ก่อนกด OK',
+                    '⚠️'
+                );
+                return;
+            }
+            const { staffId, day } = activeCellTarget;
+            const codeToSave = pendingReasonCode;
+            applySymbolToCell(staffId, day, codeToSave, reasonText);
+            closeCellPopover();
+        }
+
+        confirmReasonOkBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            submitReasonWithOk();
+        });
+
+        offReasonInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                submitReasonWithOk();
+            }
+        });
+
+        offReasonInput.addEventListener('input', () => {
+            if ((offReasonInput.value || '').trim() && reasonErrorHint) {
+                reasonErrorHint.classList.add('hidden');
+            }
+        });
+
+        function renderPopoverButtons(staffId, day, afterNight = false) {
+            const currentCode = scheduleData[`${staffId}_${day}`] || '';
+            const activeCodeForHighlight = pendingReasonCode || currentCode;
+            popoverSymbolGrid.innerHTML = '';
+
+            SYMBOL_OPTIONS.forEach(opt => {
+                if (afterNight && opt.code !== 'N' && opt.code !== 'CLEAR') {
+                    return;
+                }
+                const isSelected = opt.code === 'CLEAR' ? activeCodeForHighlight === '' : activeCodeForHighlight === opt.code;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `px-2 py-1.5 rounded-lg border text-xs font-bold transition flex items-center justify-center ${opt.cls} ${isSelected ? 'ring-2 ring-blue-600' : 'hover:brightness-95'}`;
+                btn.textContent = opt.label;
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (opt.code === 'OFF' || opt.code === 'V') {
+                        pendingReasonCode = opt.code;
+                        offReasonInput.value = offReasonsData[`${staffId}_${day}`] || '';
+                        syncOffReasonVisibility(true, opt.code);
+                        renderPopoverButtons(staffId, day, afterNight);
+                        offReasonInput.focus();
+                        return;
+                    }
+                    pendingReasonCode = null;
+                    syncOffReasonVisibility(false);
+                    applySymbolToCell(staffId, day, opt.code);
+                    closeCellPopover();
+                });
+                popoverSymbolGrid.appendChild(btn);
+            });
+        }
+
+        function applySymbolToCell(staffId, day, codeToApply, forcedReason = null) {
+            if (!staffId || staffId === 'ALL') return;
+            if (isEditingLocked()) {
+                showToast('หมดเขตขอเวรแล้ว เฉพาะผู้จัดเวรที่ปลดล็อกเท่านั้นที่แก้ไขได้', '🔒');
+                return;
+            }
+            const afterNight = isAutoRestAfterNight(staffId, day);
+            if (afterNight && codeToApply !== 'N' && codeToApply !== 'CLEAR') {
+                showToast('วันถัดจากเวรดึกสามารถขอต่อได้เฉพาะเวร N หรือเว้นว่างเพื่อพัก', '🌙');
+                return;
+            }
+
+            const key = `${staffId}_${day}`;
+            const daysInMonth = getDaysInSelectedMonth();
+
+            if (codeToApply === 'CLEAR' || (scheduleData[key] === codeToApply && codeToApply !== 'OFF' && codeToApply !== 'V')) {
+                delete scheduleData[key];
+                delete offReasonsData[key];
+                renderTableBody();
+                renderTableFooter();
+                persistData();
+                showToast(`ล้างข้อมูลวันที่ ${day} แล้ว`, '🧹');
+                return;
+            }
+
+            if (codeToApply === 'OFF') {
+                const reasonText = (forcedReason !== null ? forcedReason : (offReasonInput.value || '')).trim();
+                if (!reasonText) {
+                    showToast('กรุณาระบุเหตุผลขอหยุด OFF แล้วกด OK ก่อนบันทึก', '⚠️');
+                    return;
+                }
+                let offCount = 0;
+                for (let d = 1; d <= daysInMonth; d++) {
+                    if (d !== day && !isAutoRestAfterNight(staffId, d) && scheduleData[`${staffId}_${d}`] === 'OFF') {
+                        offCount++;
+                    }
+                }
+                if (offCount >= MAX_OFF_PER_MONTH) {
+                    showToast(`ขอหยุด OFF ได้สูงสุด ${MAX_OFF_PER_MONTH} วัน/เดือน ครับ`, '⚠️');
+                    return;
+                }
+                scheduleData[key] = 'OFF';
+                offReasonsData[key] = reasonText;
+                renderTableBody();
+                renderTableFooter();
+                persistData();
+                showToast(`บันทึก OFF (${reasonText}) วันที่ ${day} เรียบร้อย`, '✅');
+                return;
+            }
+
+            if (codeToApply === 'V') {
+                const reasonText = (forcedReason !== null ? forcedReason : (offReasonInput.value || '')).trim();
+                if (!reasonText) {
+                    showToast('กรุณาระบุเหตุผลขอเวร V แล้วกด OK ก่อนบันทึก', '⚠️');
+                    return;
+                }
+                scheduleData[key] = 'V';
+                offReasonsData[key] = reasonText;
+                renderTableBody();
+                renderTableFooter();
+                persistData();
+                showToast(`บันทึกเวร V (${reasonText}) วันที่ ${day} เรียบร้อย`, '✅');
+                return;
+            }
+
+            delete offReasonsData[key];
+            if (EXCLUSIVE_NIGHT_CODES.has(codeToApply)) {
+                scheduleData[key] = codeToApply;
+                if (day < daysInMonth) {
+                    const nextKey = `${staffId}_${day + 1}`;
+                    if (scheduleData[nextKey] !== 'N') {
+                        delete scheduleData[nextKey];
+                        delete offReasonsData[nextKey];
+                    }
+                }
+            } else {
+                scheduleData[key] = codeToApply;
+            }
+
+            renderTableBody();
+            renderTableFooter();
+            persistData();
+            showToast(`บันทึก ${codeToApply} วันที่ ${day} เรียบร้อย`, '✅');
+        }
+
+        function getShiftSlotHTML(code, canEdit, isAutoRest, reasonText = '') {
+            if (isAutoRest && !code) {
+                return `<span class="shift-slot day-shift ${canEdit ? '' : 'locked-row'}" title="วันถัดจากเวรดึก (คลิกเพื่อขอ N ต่อได้)"></span>`;
+            }
+
+            const editClass = canEdit ? '' : 'locked-row';
+            if (!code) {
+                return `<span class="shift-slot day-shift ${editClass}"></span>`;
+            }
+
+            if (code === 'OFF') {
+                const titleAttr = reasonText ? `title="เหตุผลขอหยุด: ${reasonText.replace(/"/g, '&quot;')}"` : '';
+                return `<span class="shift-slot smiley-face ${editClass}" ${titleAttr}>😊</span>`;
+            }
+
+            if (code === 'V') {
+                const titleAttr = reasonText ? `title="เหตุผลขอเวร V: ${reasonText.replace(/"/g, '&quot;')}"` : '';
+                return `<span class="shift-slot bg-teal-100 text-teal-900 ${editClass}" ${titleAttr}>V</span>`;
+            }
+
+            if (code === '7_17') {
+                return `<span class="shift-slot day-shift ${editClass}">7<span class="sub-bottom">17</span></span>`;
+            }
+
+            if (code === '7 18') {
+                return `<span class="shift-slot day-shift bg-amber-50 text-amber-950 ${editClass}">7<span class="sub-bottom">18</span></span>`;
+            }
+
+            if (code === '8* 18') {
+                return `<span class="shift-slot day-shift bg-amber-50 text-amber-950 ${editClass}">8*<span class="sub-bottom">18</span></span>`;
+            }
+
+            if (code === '8-18') {
+                return `<span class="shift-slot day-shift bg-amber-50 text-amber-950 ${editClass}">8-<span class="sub-bottom">18</span></span>`;
+            }
+
+            if (code === '๗' || code === '๘' || code === '๙') {
+                return `<span class="shift-slot day-shift bg-pink-50 text-pink-950 ${editClass}">${code}</span>`;
+            }
+
+            if (code === '7-17 n') {
+                return `<span class="shift-slot night-shift ${editClass}">7<span class="sub-bottom">17</span> n</span>`;
+            }
+
+            if (EXCLUSIVE_NIGHT_CODES.has(code)) {
+                return `<span class="shift-slot night-shift ${editClass}">${code}</span>`;
+            }
+
+            return `<span class="shift-slot day-shift ${editClass}">${code}</span>`;
+        }
+
+        function renderTableBody() {
+            const daysInMonth = getDaysInSelectedMonth();
+            let bodyHtml = '';
+
+            staffList.forEach((staff, index) => {
+                const isSelectedUser = selectedStaffId !== 'ALL' && selectedStaffId === staff.id;
+                const rowHighlight = isSelectedUser ? 'bg-blue-50/40' : '';
+                const stickyBg = isSelectedUser ? 'bg-blue-50' : 'bg-white';
+
+                let offCount = 0;
+                let dayCellsHtml = '';
+
+                for (let d = 1; d <= daysInMonth; d++) {
+                    const key = `${staff.id}_${d}`;
+                    const autoRest = isAutoRestAfterNight(staff.id, d);
+                    const rawCode = scheduleData[key] || '';
+                    const code = (autoRest && rawCode !== 'N') ? '' : rawCode;
+                    const reasonText = (code === 'OFF' || code === 'V') ? (offReasonsData[key] || '') : '';
+                    const { isWeekend, isHoliday, isCustomHolidayDay } = getDayInfo(d);
+
+                    if (code === 'OFF') offCount++;
+
+                    let cellBg = '';
+                    if (isCustomHolidayDay) cellBg = 'custom-holiday-col';
+                    else if (isHoliday) cellBg = 'holiday-col';
+                    else if (isWeekend) cellBg = 'weekend-col';
+
+                    dayCellsHtml += `
+                        <td class="py-0.5 px-0.5 ${cellBg}" data-staff="${staff.id}" data-day="${d}" data-autorest="${autoRest ? '1' : '0'}">
+                            ${getShiftSlotHTML(code, isSelectedUser && !isEditingLocked(), autoRest, reasonText)}
+                        </td>
+                    `;
+                }
+
+                const offBadgeClass = offCount > MAX_OFF_PER_MONTH
+                    ? 'text-red-700 bg-red-100 font-extrabold'
+                    : 'text-yellow-900 bg-yellow-100 font-bold';
+
+                const otHours = 0;
+                const pendingHours = 0;
+                const totalOtHours = otHours + pendingHours;
+
+                bodyHtml += `
+                    <tr class="${rowHighlight} hover:bg-gray-50/70 transition">
+                        <td class="sticky-col-1 ${stickyBg} py-0.5 font-semibold text-gray-600">${index + 1}</td>
+                        <td class="sticky-col-2 ${stickyBg} py-0.5 font-mono text-[11px] text-gray-700">${staff.code}</td>
+                        <td class="sticky-col-3 ${stickyBg} py-0.5 text-left px-3 font-medium text-gray-900 whitespace-nowrap">
+                            ${staff.name}
+                            ${isSelectedUser ? '<span class="ml-1.5 text-[10px] bg-blue-600 text-white px-1.5 py-0.5 rounded-full">คุณ</span>' : ''}
+                        </td>
+                        ${dayCellsHtml}
+                        <td class="py-1 px-1 ${offCount === 0 ? 'print-hide-zero' : ''}"><span class="inline-block px-2 py-0.5 rounded-full text-[11px] ${offBadgeClass}">${offCount}</span></td>
+                        <td class="py-1 px-1 font-bold text-blue-900 bg-blue-50/40 ${otHours === 0 ? 'print-hide-zero' : ''}">${otHours}</td>
+                        <td class="py-1 px-1 font-bold text-amber-900 bg-amber-50/40 ${pendingHours === 0 ? 'print-hide-zero' : ''}">${pendingHours}</td>
+                        <td class="py-1 px-1 font-bold text-emerald-900 bg-emerald-50/50 ${totalOtHours === 0 ? 'print-hide-zero' : ''}">${totalOtHours}</td>
+                    </tr>
+                `;
+            });
+
+            scheduleBody.innerHTML = bodyHtml;
+
+            scheduleBody.querySelectorAll('td[data-staff]').forEach(tdEl => {
+                tdEl.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const staffId = tdEl.getAttribute('data-staff');
+                    const day = parseInt(tdEl.getAttribute('data-day'), 10);
+
+                    if (selectedStaffId === 'ALL') {
+                        closeCellPopover();
+                        showToast('กรุณาเลือกชื่อผู้ขอเวรด้านบนก่อนแก้ไขตารางครับ', '👤');
+                        return;
+                    }
+
+                    if (staffId !== selectedStaffId) {
+                        closeCellPopover();
+                        showToast('สามารถแก้ไขได้เฉพาะแถวของตนเองเท่านั้นครับ', '🔒');
+                        return;
+                    }
+
+                    if (isEditingLocked()) {
+                        closeCellPopover();
+                        showToast('หมดเขตขอเวรแล้ว เฉพาะผู้จัดเวรที่ปลดล็อกเท่านั้นที่แก้ไขได้', '🔒');
+                        return;
+                    }
+
+                    const targetEl = tdEl.querySelector('.shift-slot') || tdEl;
+                    openCellPopover(staffId, day, targetEl);
+                });
+            });
+        }
+
+        function renderTableFooter() {
+            const daysInMonth = getDaysInSelectedMonth();
+            const stickyFootCls = 'sticky-col-1 text-left px-3 py-1.5 text-xs whitespace-nowrap';
+            let morningRowHtml = `
+                <tr class="bg-sky-50/90 font-bold text-sky-950">
+                    <td colspan="3" class="${stickyFootCls} bg-sky-50">☀️ รวมเวรเช้า / วัน :</td>
+            `;
+            let nightRowHtml = `
+                <tr class="bg-indigo-50/80 font-bold text-indigo-950">
+                    <td colspan="3" class="${stickyFootCls} bg-indigo-50">🌙 รวมคนขอเวรดึก (N) / วัน :</td>
+            `;
+            let offRowHtml = `
+                <tr class="bg-yellow-50/90 font-bold text-yellow-950">
+                    <td colspan="3" class="${stickyFootCls} bg-yellow-50">😊 รวมคนขอหยุด (OFF) / วัน :</td>
+            `;
+            let shift21RowHtml = `
+                <tr class="bg-white font-semibold text-gray-800">
+                    <td colspan="3" class="${stickyFootCls} bg-white">เวร 3 ทุ่ม (18 -21:00 น.)ชั้น 7</td>
+            `;
+            let shift20RowHtml = `
+                <tr class="bg-white font-semibold text-gray-800">
+                    <td colspan="3" class="${stickyFootCls} bg-white">เวร 2 ทุ่ม (17 -20:00 น.)ชั้น 7</td>
+            `;
+
+            let grandMorning = 0;
+            let grandNight = 0;
+            let grandOff = 0;
+            let grandShift21 = 0;
+            let grandShift20 = 0;
+
+            for (let d = 1; d <= daysInMonth; d++) {
+                let dayMorning = 0;
+                let dayNight = 0;
+                let dayOff = 0;
+                let dayShift21 = 0;
+                let dayShift20 = 0;
+
+                staffList.forEach(staff => {
+                    if (isAutoRestAfterNight(staff.id, d)) return;
+                    const code = scheduleData[`${staff.id}_${d}`] || '';
+                    if (MORNING_SHIFT_CODES.has(code)) dayMorning++;
+                    else if (code === 'N') dayNight++;
+                    else if (code === 'OFF') dayOff++;
+                    else if (code === '21' || code === '3ทุ่ม') dayShift21++;
+                    else if (code === '20' || code === '2ทุ่ม') dayShift20++;
+                });
+
+                grandMorning += dayMorning;
+                grandNight += dayNight;
+                grandOff += dayOff;
+                grandShift21 += dayShift21;
+                grandShift20 += dayShift20;
+
+                const { isWeekend, isHoliday, isCustomHolidayDay } = getDayInfo(d);
+                let colClass = '';
+                if (isCustomHolidayDay) colClass = 'custom-holiday-col';
+                else if (isHoliday) colClass = 'holiday-col';
+                else if (isWeekend) colClass = 'weekend-col';
+
+                morningRowHtml += `<td class="py-1 text-[11px] ${colClass}">${dayMorning || ''}</td>`;
+                nightRowHtml += `<td class="py-1 text-[11px] ${colClass}">${dayNight || ''}</td>`;
+                offRowHtml += `<td class="py-1 text-[11px] ${colClass}">${dayOff || ''}</td>`;
+                shift21RowHtml += `<td class="py-1 text-[11px] ${colClass}">${dayShift21 || ''}</td>`;
+                shift20RowHtml += `<td class="py-1 text-[11px] ${colClass}">${dayShift20 || ''}</td>`;
+            }
+
+            morningRowHtml += `<td class="py-1 text-xs text-sky-900 ${grandMorning === 0 ? 'print-hide-zero' : ''}">${grandMorning}</td><td class="py-1 bg-sky-100/50"></td><td class="py-1 bg-sky-100/50"></td><td class="py-1 bg-sky-100/50"></td></tr>`;
+            nightRowHtml += `<td class="py-1 text-xs text-indigo-900 ${grandNight === 0 ? 'print-hide-zero' : ''}">${grandNight}</td><td class="py-1 bg-indigo-100/50"></td><td class="py-1 bg-indigo-100/50"></td><td class="py-1 bg-indigo-100/50"></td></tr>`;
+            offRowHtml += `<td class="py-1 text-xs text-yellow-900 ${grandOff === 0 ? 'print-hide-zero' : ''}">${grandOff}</td><td class="py-1 bg-yellow-100/50"></td><td class="py-1 bg-yellow-100/50"></td><td class="py-1 bg-yellow-100/50"></td></tr>`;
+            shift21RowHtml += `<td class="py-1 text-xs text-gray-900 ${grandShift21 === 0 ? 'print-hide-zero' : ''}">${grandShift21}</td><td class="py-1 bg-gray-50"></td><td class="py-1 bg-gray-50"></td><td class="py-1 bg-gray-50"></td></tr>`;
+            shift20RowHtml += `<td class="py-1 text-xs text-gray-900 ${grandShift20 === 0 ? 'print-hide-zero' : ''}">${grandShift20}</td><td class="py-1 bg-gray-50"></td><td class="py-1 bg-gray-50"></td><td class="py-1 bg-gray-50"></td></tr>`;
+
+            scheduleFoot.innerHTML = morningRowHtml + nightRowHtml + offRowHtml + shift21RowHtml + shift20RowHtml;
+        }
+
+        /* =========================================================================
+         * 6. Event Handlers, Modals & A4 Print Preview
+         * ========================================================================= */
+        document.getElementById('closeCellPopover').addEventListener('click', (e) => {
+            e.stopPropagation();
+            closeCellPopover();
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!cellSymbolPopover.classList.contains('hidden')) {
+                if (!cellSymbolPopover.contains(e.target) && !e.target.closest('td[data-staff]')) {
+                    closeCellPopover();
+                }
+            }
+        });
+
+        window.addEventListener('scroll', () => {
+            if (!cellSymbolPopover.classList.contains('hidden')) {
+                closeCellPopover();
+            }
+        }, true);
+
+        function handlePeriodChange() {
+            closeCellPopover();
+            selectedMonth = parseInt(monthSelect.value, 10);
+            selectedYearBE = parseInt(yearSelect.value, 10);
+            syncActiveScheduleData();
+            updatePeriodInfoUI();
+            updateActivePeriodBadgeUI();
+            renderTableHeader();
+            renderTableBody();
+            renderTableFooter();
+            showToast(`เปลี่ยนเป็นเดือน ${MONTH_NAMES_TH[selectedMonth]} ${selectedYearBE}`, '📅');
+        }
+
+        monthSelect.addEventListener('change', handlePeriodChange);
+        yearSelect.addEventListener('change', handlePeriodChange);
+
+        document.getElementById('setActivePeriodBtn').addEventListener('click', () => {
+            activeRequestPeriod = {
+                month: selectedMonth,
+                yearBE: selectedYearBE
+            };
+            updateActivePeriodBadgeUI();
+            persistData();
+            showToast(`กำหนดรอบขอเวรเป็นเดือน ${MONTH_NAMES_TH[selectedMonth]} ${selectedYearBE} เรียบร้อยแล้ว`, '📌');
+        });
+
+        function handleDeadlineDropdownChange() {
+            if (!isAdminUnlocked) return;
+            const yBE = deadlineYearSelect.value;
+            const mIdx = deadlineMonthSelect.value;
+            const currentDay = deadlineDaySelect.value;
+            populateDeadlineDays(yBE, mIdx, currentDay);
+
+            const dVal = deadlineDaySelect.value;
+            if (yBE && mIdx !== '' && dVal) {
+                const yAD = Number(yBE) - 543;
+                const mm = String(Number(mIdx) + 1).padStart(2, '0');
+                const dd = String(Number(dVal)).padStart(2, '0');
+                requestDeadline = `${yAD}-${mm}-${dd}`;
+                updateDeadlineUI();
+                renderTableBody();
+                persistData();
+                showToast(`ตั้งวันหมดเขตขอเวรเป็น ${formatDeadlineThai(requestDeadline)} แล้ว`, '⏳');
+            }
+        }
+
+        deadlineDaySelect.addEventListener('change', handleDeadlineDropdownChange);
+        deadlineMonthSelect.addEventListener('change', handleDeadlineDropdownChange);
+        deadlineYearSelect.addEventListener('change', handleDeadlineDropdownChange);
+
+        clearDeadlineBtn.addEventListener('click', () => {
+            if (!isAdminUnlocked) return;
+            requestDeadline = '';
+            updateDeadlineUI();
+            renderTableBody();
+            persistData();
+            showToast('ยกเลิกวันหมดเขตขอเวรแล้ว', '↩️');
+        });
+
+        function closeAdminPinModalFn() {
+            adminPinModal.classList.add('hidden');
+            adminPinModal.classList.remove('flex');
+            adminPinInput.value = '';
+        }
+
+        toggleAdminModeBtn.addEventListener('click', () => {
+            if (isAdminUnlocked) {
+                isAdminUnlocked = false;
+                updateDeadlineUI();
+                renderTableBody();
+                showToast('ล็อกกลับเป็นโหมดปกติแล้ว', '🔒');
+                return;
+            }
+            adminPinModal.classList.remove('hidden');
+            adminPinModal.classList.add('flex');
+            adminPinInput.focus();
+        });
+
+        document.getElementById('closeAdminPinModal').addEventListener('click', closeAdminPinModalFn);
+        document.getElementById('cancelAdminPinModal').addEventListener('click', closeAdminPinModalFn);
+        document.getElementById('confirmAdminPinBtn').addEventListener('click', () => {
+            if (adminPinInput.value.trim() === ADMIN_PIN) {
+                isAdminUnlocked = true;
+                closeAdminPinModalFn();
+                updateDeadlineUI();
+                renderTableBody();
+                showToast('ปลดล็อกโหมดผู้จัดเวรเรียบร้อยแล้ว', '🔓');
+            } else {
+                showToast('รหัส PIN ไม่ถูกต้อง', '❌');
+            }
+        });
+        adminPinInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                document.getElementById('confirmAdminPinBtn').click();
+            }
+        });
+
+        const firestoreModal = document.getElementById('firestoreModal');
+        const firestoreConfigInput = document.getElementById('firestoreConfigInput');
+        const firestoreTestResult = document.getElementById('firestoreTestResult');
+
+        function openFirestoreModalFn() {
+            let currentCfg = DEFAULT_EMBEDDED_FIREBASE_CONFIG;
+            try {
+                const savedRaw = localStorage.getItem(FIRESTORE_CONFIG_STORAGE_KEY);
+                if (savedRaw) {
+                    const parsed = JSON.parse(savedRaw);
+                    if (parsed && typeof parsed === 'object') currentCfg = parsed;
+                }
+            } catch (err) {
+                console.warn('Read custom config for modal error:', err);
+            }
+            firestoreConfigInput.value = JSON.stringify(currentCfg, null, 2);
+            firestoreTestResult.className = 'hidden mb-3';
+            firestoreTestResult.innerHTML = '';
+            firestoreModal.classList.remove('hidden');
+            firestoreModal.classList.add('flex');
+        }
+
+        function closeFirestoreModalFn() {
+            firestoreModal.classList.add('hidden');
+            firestoreModal.classList.remove('flex');
+        }
+
+        function parseFirebaseConfigText(rawText) {
+            const trimmed = (rawText || '').trim();
+            if (!trimmed) return null;
+
+            try {
+                const obj = JSON.parse(trimmed);
+                if (obj && typeof obj === 'object') return obj;
+            } catch (_) {
+                // fallback to JS object literal parsing
+            }
+
+            const cleaned = trimmed
+                .replace(/^(?:const|let|var)\s+firebaseConfig\s*=\s*/, '')
+                .replace(/;\s*$/, '')
+                .replace(/([{,\s])([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+                .replace(/'/g, '"')
+                .replace(/,\s*([}\]])/g, '$1');
+
+            const parsed = JSON.parse(cleaned);
+            if (!parsed || typeof parsed !== 'object' || !parsed.projectId) {
+                throw new Error('กรุณาใส่ค่า Firebase Config ที่มี projectId');
+            }
+            return parsed;
+        }
+
+        document.getElementById('firestoreConfigBtn').addEventListener('click', openFirestoreModalFn);
+        document.getElementById('closeFirestoreModal').addEventListener('click', closeFirestoreModalFn);
+        document.getElementById('cancelFirestoreModal').addEventListener('click', closeFirestoreModalFn);
+
+        document.getElementById('testFirestoreConnBtn').addEventListener('click', async () => {
+            try {
+                const parsedCfg = parseFirebaseConfigText(firestoreConfigInput.value);
+                if (!parsedCfg) {
+                    showToast('กรุณาวางค่า Firebase Config ก่อนทดสอบ', '⚠️');
+                    return;
+                }
+                firestoreTestResult.className = 'mb-3 text-xs bg-blue-50 text-blue-800 border border-blue-200 rounded-lg px-3 py-2';
+                firestoreTestResult.textContent = 'กำลังทดสอบการเชื่อมต่อ Firestore...';
+                if (typeof cloudTestHandler === 'function') {
+                    const res = await cloudTestHandler(parsedCfg);
+                    if (res && res.ok) {
+                        firestoreTestResult.className = 'mb-3 text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg px-3 py-2 font-medium';
+                        firestoreTestResult.textContent = res.message;
+                    } else {
+                        firestoreTestResult.className = 'mb-3 text-xs bg-red-50 text-red-800 border border-red-200 rounded-lg px-3 py-2 font-medium';
+                        firestoreTestResult.textContent = (res && res.message) || 'ทดสอบการเชื่อมต่อไม่สำเร็จ';
+                    }
+                } else {
+                    firestoreTestResult.className = 'mb-3 text-xs bg-amber-50 text-amber-800 border border-amber-200 rounded-lg px-3 py-2 font-medium';
+                    firestoreTestResult.textContent = 'โมดูล Firebase ยังไม่พร้อมใช้งานในขณะนี้';
+                }
+            } catch (err) {
+                firestoreTestResult.className = 'mb-3 text-xs bg-red-50 text-red-800 border border-red-200 rounded-lg px-3 py-2 font-medium';
+                firestoreTestResult.textContent = err.message || 'รูปแบบ Firebase Config ไม่ถูกต้อง';
+            }
+        });
+
+        document.getElementById('resetFirestoreConfigBtn').addEventListener('click', () => {
+            localStorage.removeItem(FIRESTORE_CONFIG_STORAGE_KEY);
+            showToast('รีเซ็ตเป็นค่าเริ่มต้นของระบบแล้ว กำลังเชื่อมต่อใหม่...', '🔄');
+            setTimeout(() => window.location.reload(), 600);
+        });
+
+        document.getElementById('saveFirestoreConfigBtn').addEventListener('click', () => {
+            try {
+                const parsedCfg = parseFirebaseConfigText(firestoreConfigInput.value);
+                if (!parsedCfg) {
+                    showToast('กรุณาวางค่า Firebase Config ก่อนบันทึก', '⚠️');
+                    return;
+                }
+                localStorage.setItem(FIRESTORE_CONFIG_STORAGE_KEY, JSON.stringify(parsedCfg));
+                closeFirestoreModalFn();
+                showToast('บันทึกค่า Firestore เรียบร้อย กำลังเชื่อมต่อ...', '🔥');
+                setTimeout(() => window.location.reload(), 600);
+            } catch (err) {
+                showToast(err.message || 'รูปแบบ Firebase Config ไม่ถูกต้อง', '❌');
+            }
+        });
+
+        document.querySelectorAll('#paletteBar .palette-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const code = btn.getAttribute('data-code');
+                if (!code) return;
+                selectedBrush = code;
+                document.querySelectorAll('#paletteBar .palette-btn').forEach(b => {
+                    b.classList.remove('active', 'ring-2', 'ring-blue-500');
+                });
+                btn.classList.add('active', 'ring-2', 'ring-blue-500');
+            });
+        });
+
+        currentStaffSelect.addEventListener('change', () => {
+            closeCellPopover();
+            selectedStaffId = currentStaffSelect.value;
+            quickRenameStaffBtn.disabled = selectedStaffId === 'ALL';
+            if (selectedStaffId === 'ALL') {
+                helperHint.textContent = '💡 กรุณาเลือกชื่อของคุณด้านบนเพื่อเริ่มขอเวร';
+            } else {
+                const st = staffList.find(s => s.id === selectedStaffId);
+                helperHint.textContent = `✍️ กำลังแก้ไขแถวของ: ${st ? st.name : ''}`;
+            }
+            renderTableBody();
+        });
+
+        quickRenameStaffBtn.addEventListener('click', () => {
+            if (selectedStaffId === 'ALL') return;
+            openStaffModal();
+        });
+
+        const staffModal = document.getElementById('staffModal');
+        const staffEditList = document.getElementById('staffEditList');
+
+        function openStaffModal() {
+            staffEditList.innerHTML = '';
+            staffList.forEach((staff, idx) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-2';
+                row.innerHTML = `
+                    <span class="text-xs font-bold text-gray-500 w-5 text-right">${idx + 1}.</span>
+                    <input type="text" data-staff-id="${staff.id}" data-field="code" value="${staff.code}" placeholder="รหัส" class="w-20 text-xs border border-gray-300 rounded-lg px-2 py-1.5 font-mono">
+                    <input type="text" data-staff-id="${staff.id}" data-field="name" value="${staff.name}" placeholder="ชื่อ - นามสกุล" class="flex-1 text-xs border border-gray-300 rounded-lg px-2.5 py-1.5">
+                `;
+                staffEditList.appendChild(row);
+            });
+            staffModal.classList.remove('hidden');
+            staffModal.classList.add('flex');
+        }
+
+        function closeStaffModalFn() {
+            staffModal.classList.add('hidden');
+            staffModal.classList.remove('flex');
+        }
+
+        manageStaffBtn.addEventListener('click', openStaffModal);
+        document.getElementById('closeStaffModal').addEventListener('click', closeStaffModalFn);
+        document.getElementById('cancelStaffModal').addEventListener('click', closeStaffModalFn);
+        document.getElementById('saveStaffModal').addEventListener('click', () => {
+            const inputs = staffEditList.querySelectorAll('input[data-staff-id]');
+            const map = {};
+            staffList.forEach(s => { map[s.id] = { ...s }; });
+            inputs.forEach(inp => {
+                const id = inp.getAttribute('data-staff-id');
+                const field = inp.getAttribute('data-field');
+                if (map[id]) {
+                    map[id][field] = inp.value.trim();
+                }
+            });
+            staffList = staffList.map(s => ({
+                id: s.id,
+                code: map[s.id].code || s.code,
+                name: map[s.id].name || s.name
+            }));
+            closeStaffModalFn();
+            renderStaffDropdown();
+            renderTableBody();
+            persistData();
+            showToast('บันทึกรายชื่อผู้ช่วยเภสัชกรเรียบร้อยแล้ว', '✅');
+        });
+
+        const printPreviewModal = document.getElementById('printPreviewModal');
+        const printPreviewTableWrap = document.getElementById('printPreviewTableWrap');
+        const previewPeriodLabel = document.getElementById('previewPeriodLabel');
+        const printPreviewSubtitle = document.getElementById('printPreviewSubtitle');
+        const printPreviewGeneratedAt = document.getElementById('printPreviewGeneratedAt');
+
+        function renderPrintPreview() {
+            const daysInMonth = getDaysInSelectedMonth();
+            const monthName = MONTH_NAMES_TH[selectedMonth] || '';
+            previewPeriodLabel.textContent = `${monthName} ${selectedYearBE}`;
+            printPreviewSubtitle.textContent = `แผนกเภสัชกรรม ประจำเดือน ${monthName} ${selectedYearBE}`;
+            if (printPreviewGeneratedAt) {
+                printPreviewGeneratedAt.textContent = `พิมพ์เมื่อ: ${new Date().toLocaleString('th-TH')}`;
+            }
+
+            let html = `<table class="a4-preview-table"><thead>`;
+            html += `<tr class="bg-gray-100 font-bold"><th rowspan="2" style="width:20px;">ที่</th><th rowspan="2" style="width:34px;">รหัส</th><th rowspan="2" style="width:146px;text-align:left;padding-left:4px;">ชื่อ - นามสกุล</th>`;
+            for (let d = 1; d <= daysInMonth; d++) {
+                const { isWeekend, isHoliday, isCustomHolidayDay } = getDayInfo(d);
+                let bg = '';
+                if (isCustomHolidayDay) bg = 'background:#d1d5db;color:#1f2937;';
+                else if (isHoliday) bg = 'background:#fee2e2;color:#991b1b;';
+                else if (isWeekend) bg = 'background:#e5e7eb;';
+                html += `<th style="${bg}">${d}</th>`;
+            }
+            html += `<th rowspan="2" style="width:16px;background:#fef9c3;font-size:9.5px;padding:2px 0;">off</th><th rowspan="2" style="width:22px;background:#dbeafe;font-size:9px;line-height:1.1;padding:2px 0;">จน.<br>OT(ชม)</th><th rowspan="2" style="width:20px;background:#fef3c7;font-size:9px;line-height:1.1;padding:2px 0;">ชม.<br>ที่ค้าง</th><th rowspan="2" style="width:22px;background:#d1fae5;font-size:9px;line-height:1.1;padding:2px 0;">สรุป<br>ชม.OT</th></tr>`;
+
+            html += `<tr class="bg-gray-50 font-semibold">`;
+            for (let d = 1; d <= daysInMonth; d++) {
+                const { dayName, isWeekend, isHoliday, isCustomHolidayDay } = getDayInfo(d);
+                let bg = '';
+                if (isCustomHolidayDay) bg = 'background:#d1d5db;color:#1f2937;';
+                else if (isHoliday) bg = 'background:#fee2e2;color:#991b1b;';
+                else if (isWeekend) bg = 'background:#e5e7eb;';
+                html += `<th style="${bg}font-size:11px;font-weight:700;">${dayName}</th>`;
+            }
+            html += `</tr></thead><tbody>`;
+
+            staffList.forEach((staff, idx) => {
+                let offCount = 0;
+                html += `<tr><td>${idx + 1}</td><td style="font-family:monospace;">${staff.code}</td><td style="text-align:left;padding-left:4px;white-space:nowrap;overflow:hidden;">${staff.name}</td>`;
+                for (let d = 1; d <= daysInMonth; d++) {
+                    const key = `${staff.id}_${d}`;
+                    const autoRest = isAutoRestAfterNight(staff.id, d);
+                    const rawCode = scheduleData[key] || '';
+                    const code = (autoRest && rawCode !== 'N') ? '' : rawCode;
+                    const { isWeekend, isHoliday, isCustomHolidayDay } = getDayInfo(d);
+                    let bg = '';
+                    if (isCustomHolidayDay) bg = 'background:#d1d5db;';
+                    else if (isHoliday) bg = 'background:#fee2e2;';
+                    else if (isWeekend) bg = 'background:#e5e7eb;';
+
+                    if (code === 'OFF') offCount++;
+
+                    let slot = '';
+                    if (code === 'OFF') slot = `<span class="a4-preview-slot smiley-face">😊</span>`;
+                    else if (code === 'V') slot = `<span class="a4-preview-slot bg-teal-100 text-teal-900">V</span>`;
+                    else if (code === '7_17') slot = `<span class="a4-preview-slot">7<span style="font-size:8.5px;align-self:flex-end;margin-bottom:2px;">17</span></span>`;
+                    else if (code === '7 18') slot = `<span class="a4-preview-slot" style="background:#fef3c7;color:#451a03;">7<span style="font-size:8.5px;align-self:flex-end;margin-bottom:2px;">18</span></span>`;
+                    else if (code === '8* 18') slot = `<span class="a4-preview-slot" style="background:#fef3c7;color:#451a03;">8*<span style="font-size:8.5px;align-self:flex-end;margin-bottom:2px;">18</span></span>`;
+                    else if (code === '8-18') slot = `<span class="a4-preview-slot" style="background:#fef3c7;color:#451a03;">8-<span style="font-size:8.5px;align-self:flex-end;margin-bottom:2px;">18</span></span>`;
+                    else if (code === '๗' || code === '๘' || code === '๙') slot = `<span class="a4-preview-slot" style="background:#fdf2f8;color:#500724;">${code}</span>`;
+                    else if (code === '7-17 n') slot = `<span class="a4-preview-slot night-shift">7<span style="font-size:8.5px;align-self:flex-end;margin-bottom:2px;">17</span> n</span>`;
+                    else if (EXCLUSIVE_NIGHT_CODES.has(code)) slot = `<span class="a4-preview-slot night-shift">${code}</span>`;
+                    else if (code) slot = `<span class="a4-preview-slot">${code}</span>`;
+
+                    html += `<td style="${bg}">${slot}</td>`;
+                }
+                const previewOffText = offCount > 0 ? String(offCount) : '';
+                html += `<td style="background:#fef9c3;font-weight:700;padding:2px 0;font-size:10.5px;">${previewOffText}</td><td style="background:#eff6ff;font-weight:700;padding:2px 0;font-size:10.5px;"></td><td style="background:#fffbeb;font-weight:700;padding:2px 0;font-size:10.5px;"></td><td style="background:#ecfdf5;font-weight:700;padding:2px 0;font-size:10.5px;"></td></tr>`;
+            });
+
+            html += `</tbody><tfoot>`;
+            let morningRow = `<tr style="background:#f0f9ff;font-weight:700;"><td colspan="3" style="text-align:left;padding-left:4px;">☀️ รวมเวรเช้า / วัน :</td>`;
+            let nightRow = `<tr style="background:#eef2ff;font-weight:700;"><td colspan="3" style="text-align:left;padding-left:4px;">🌙 รวมคนขอเวรดึก (N) / วัน :</td>`;
+            let offRow = `<tr style="background:#fefce8;font-weight:700;"><td colspan="3" style="text-align:left;padding-left:4px;">😊 รวมคนขอหยุด (OFF) / วัน :</td>`;
+            let shift21Row = `<tr style="background:#ffffff;font-weight:600;"><td colspan="3" style="text-align:left;padding-left:4px;white-space:nowrap;">เวร 3 ทุ่ม (18 -21:00 น.)ชั้น 7</td>`;
+            let shift20Row = `<tr style="background:#ffffff;font-weight:600;"><td colspan="3" style="text-align:left;padding-left:4px;white-space:nowrap;">เวร 2 ทุ่ม (17 -20:00 น.)ชั้น 7</td>`;
+            let gMorning = 0, gNight = 0, gOff = 0, gShift21 = 0, gShift20 = 0;
+            for (let d = 1; d <= daysInMonth; d++) {
+                let dMorning = 0, dNight = 0, dOff = 0, dShift21 = 0, dShift20 = 0;
+                staffList.forEach(s => {
+                    if (isAutoRestAfterNight(s.id, d)) return;
+                    const c = scheduleData[`${s.id}_${d}`] || '';
+                    if (MORNING_SHIFT_CODES.has(c)) dMorning++;
+                    else if (c === 'N') dNight++;
+                    else if (c === 'OFF') dOff++;
+                    else if (c === '21' || c === '3ทุ่ม') dShift21++;
+                    else if (c === '20' || c === '2ทุ่ม') dShift20++;
+                });
+                gMorning += dMorning;
+                gNight += dNight;
+                gOff += dOff;
+                gShift21 += dShift21;
+                gShift20 += dShift20;
+                morningRow += `<td>${dMorning || ''}</td>`;
+                nightRow += `<td>${dNight || ''}</td>`;
+                offRow += `<td>${dOff || ''}</td>`;
+                shift21Row += `<td>${dShift21 || ''}</td>`;
+                shift20Row += `<td>${dShift20 || ''}</td>`;
+            }
+            morningRow += `<td>${gMorning || ''}</td><td></td><td></td><td></td></tr>`;
+            nightRow += `<td>${gNight || ''}</td><td></td><td></td><td></td></tr>`;
+            offRow += `<td>${gOff || ''}</td><td></td><td></td><td></td></tr>`;
+            shift21Row += `<td>${gShift21 || ''}</td><td></td><td></td><td></td></tr>`;
+            shift20Row += `<td>${gShift20 || ''}</td><td></td><td></td><td></td></tr>`;
+            html += morningRow + nightRow + offRow + shift21Row + shift20Row + `</tfoot></table>`;
+
+            printPreviewTableWrap.innerHTML = html;
+        }
+
+        document.getElementById('previewPrintBtn').addEventListener('click', () => {
+            closeCellPopover();
+            renderPrintPreview();
+            printPreviewModal.classList.add('open');
+        });
+        document.getElementById('closePrintPreviewBtn').addEventListener('click', () => {
+            printPreviewModal.classList.remove('open');
+        });
+        document.getElementById('triggerPrintFromPreviewBtn').addEventListener('click', () => {
+            printPreviewModal.classList.remove('open');
+            setTimeout(() => {
+                try {
+                    window.print();
+                } catch (err) {
+                    console.warn('Print error:', err);
+                    showToast('เบราว์เซอร์นี้ไม่รองรับการสั่งพิมพ์โดยตรง', '⚠️');
+                }
+            }, 150);
+        });
+        document.getElementById('printScheduleBtn').addEventListener('click', () => {
+            closeCellPopover();
+            try {
+                window.print();
+            } catch (err) {
+                console.warn('Print error:', err);
+                showToast('เบราว์เซอร์นี้ไม่รองรับการสั่งพิมพ์โดยตรง', '⚠️');
+            }
+        });
+
+        /* =========================================================================
+         * 7. Initialization & Bridge for Optional Cloud Sync
+         * ========================================================================= */
+        loadLocalState();
+        monthSelect.value = String(selectedMonth);
+        yearSelect.value = String(selectedYearBE);
+        syncActiveScheduleData();
+        updatePeriodInfoUI();
+        updateActivePeriodBadgeUI();
+        updateDeadlineUI();
+        renderStaffDropdown();
+        renderTableHeader();
+        renderTableBody();
+        renderTableFooter();
+
+        let hasAppliedInitialRemotePeriod = false;
+
+        window.__IPD_APP_BRIDGE__ = {
+            getState: () => ({
+                staffList,
+                allSchedulesByPeriod,
+                customHolidaysByPeriod,
+                offReasonsByPeriod,
+                requestDeadline,
+                activeRequestPeriod
+            }),
+            applyRemoteState: (remoteData) => {
+                if (!remoteData || typeof remoteData !== 'object') return;
+                if (Array.isArray(remoteData.staffList) && remoteData.staffList.length > 0) {
+                    staffList = remoteData.staffList;
+                    renderStaffDropdown();
+                }
+                if (remoteData.periods && typeof remoteData.periods === 'object') {
+                    allSchedulesByPeriod = JSON.parse(JSON.stringify(remoteData.periods));
+                }
+                if (remoteData.customHolidays && typeof remoteData.customHolidays === 'object') {
+                    customHolidaysByPeriod = JSON.parse(JSON.stringify(remoteData.customHolidays));
+                }
+                if (remoteData.offReasons && typeof remoteData.offReasons === 'object') {
+                    offReasonsByPeriod = JSON.parse(JSON.stringify(remoteData.offReasons));
+                }
+                if (typeof remoteData.requestDeadline === 'string') {
+                    requestDeadline = remoteData.requestDeadline;
+                    updateDeadlineUI();
+                }
+                if (
+                    remoteData.activeRequestPeriod &&
+                    typeof remoteData.activeRequestPeriod.month === 'number' &&
+                    typeof remoteData.activeRequestPeriod.yearBE === 'number'
+                ) {
+                    const prevActive = activeRequestPeriod;
+                    activeRequestPeriod = remoteData.activeRequestPeriod;
+                    const periodChanged =
+                        prevActive.month !== activeRequestPeriod.month ||
+                        prevActive.yearBE !== activeRequestPeriod.yearBE;
+
+                    if (!hasAppliedInitialRemotePeriod || periodChanged) {
+                        selectedMonth = activeRequestPeriod.month;
+                        selectedYearBE = activeRequestPeriod.yearBE;
+                        monthSelect.value = String(selectedMonth);
+                        yearSelect.value = String(selectedYearBE);
+                        updatePeriodInfoUI();
+                        hasAppliedInitialRemotePeriod = true;
+                    }
+                    updateActivePeriodBadgeUI();
+                }
+                syncActiveScheduleData();
+                saveLocalState();
+                renderTableHeader();
+                renderTableBody();
+                renderTableFooter();
+            },
+            setCloudSyncHandler: (fn) => {
+                cloudSyncHandler = fn;
+            },
+            setCloudTestHandler: (fn) => {
+                cloudTestHandler = fn;
+            },
+            setStatusBadge: (text, isOnline) => {
+                if (isOnline) {
+                    connectionStatusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 mr-1.5"></span> ${text}`;
+                    connectionStatusBadge.className = 'inline-flex items-center text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full font-medium';
+                } else {
+                    connectionStatusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500 mr-1.5"></span> ${text}`;
+                    connectionStatusBadge.className = 'inline-flex items-center text-xs text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full font-medium';
+                }
+            }
+        };
+    </script>
+
+    <!-- Firebase Firestore Real-time Sync Module (Graceful Local Fallback) -->
+    <script type="module">
+        const bridge = window.__IPD_APP_BRIDGE__;
+
+        async function initFirebaseSync() {
+            if (!bridge) return;
+            try {
+                const [
+                    { initializeApp, getApps, getApp },
+                    { getAuth, signInAnonymously, signInWithCustomToken },
+                    { getFirestore, doc, getDoc, setDoc, onSnapshot }
+                ] = await Promise.all([
+                    import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"),
+                    import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"),
+                    import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js")
+                ]);
+
+                const runtimeConfig = (typeof __firebase_config !== 'undefined')
+                    ? JSON.parse(__firebase_config)
+                    : null;
+
+                let savedCustomConfig = null;
+                try {
+                    const rawCustom = localStorage.getItem('ipd_shift_custom_firebase_config_v1');
+                    if (rawCustom) savedCustomConfig = JSON.parse(rawCustom);
+                } catch (err) {
+                    console.warn('Parse saved custom config failed:', err);
+                }
+
+                const firebaseConfig = runtimeConfig || savedCustomConfig || {
+                    apiKey: "AIzaSyAuLmnkILds-Wm4o16ihEmh-H3ALPiLhJo",
+                    authDomain: "ipd-shift.firebaseapp.com",
+                    projectId: "ipd-shift",
+                    storageBucket: "ipd-shift.firebasestorage.app",
+                    messagingSenderId: "1080745049885",
+                    appId: "1:1080745049885:web:18807d6ad6db8063336bf4",
+                    measurementId: "G-EPP4ZYHNJQ"
+                };
+
+                const appId = (typeof __app_id !== 'undefined' && __app_id)
+                    ? __app_id
+                    : (firebaseConfig.projectId || 'ipd-shift');
+
+                async function getOrInitApp(cfg, name = '[DEFAULT]') {
+                    if (name === '[DEFAULT]') {
+                        return getApps().length ? getApp() : initializeApp(cfg);
+                    }
+                    const existing = getApps().find(a => a.name === name);
+                    return existing || initializeApp(cfg, name);
+                }
+
+                bridge.setCloudTestHandler(async (testCfg) => {
+                    try {
+                        const testApp = await getOrInitApp(testCfg, 'TEST_CONN');
+                        const testAuth = getAuth(testApp);
+                        const testDb = getFirestore(testApp);
+                        await signInAnonymously(testAuth);
+                        if (!testAuth.currentUser) {
+                            return { ok: false, message: 'ยืนยันตัวตน Anonymous ไม่สำเร็จ' };
+                        }
+                        const testAppId = testCfg.projectId || 'ipd-shift';
+                        const testDocRef = doc(testDb, 'artifacts', testAppId, 'public', 'data', 'ipd_pharmacy_schedule', 'main_state');
+                        await getDoc(testDocRef);
+                        return { ok: true, message: `เชื่อมต่อ Firestore สำเร็จ (UID: ${testAuth.currentUser.uid.slice(0, 8)}...)` };
+                    } catch (err) {
+                        return { ok: false, message: `เชื่อมต่อไม่สำเร็จ: ${err.message || 'ตรวจสอบ Anonymous Auth และ Rules'}` };
+                    }
+                });
+
+                const app = await getOrInitApp(firebaseConfig, '[DEFAULT]');
+                const auth = getAuth(app);
+                const db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                if (!auth.currentUser) {
+                    bridge.setStatusBadge('โหมดในเครื่อง (บันทึกอัตโนมัติ)', false);
+                    return;
+                }
+
+                const scheduleDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'ipd_pharmacy_schedule', 'main_state');
+                let pendingLocalVersion = 0;
+                let lastSavedVersion = 0;
+                let isSaving = false;
+
+                bridge.setCloudSyncHandler(async (statePayload) => {
+                    if (!auth.currentUser) return;
+                    pendingLocalVersion += 1;
+                    const ver = pendingLocalVersion;
+                    isSaving = true;
+                    try {
+                        await setDoc(scheduleDocRef, {
+                            staffList: statePayload.staffList,
+                            periods: statePayload.periods,
+                            customHolidays: statePayload.customHolidays || {},
+                            offReasons: statePayload.offReasons || {},
+                            requestDeadline: statePayload.requestDeadline || '',
+                            activeRequestPeriod: statePayload.activeRequestPeriod,
+                            saveVersion: ver,
+                            updatedBy: auth.currentUser.uid,
+                            updatedAt: new Date().toISOString()
+                        });
+                        lastSavedVersion = Math.max(lastSavedVersion, ver);
+                    } catch (err) {
+                        console.warn('Cloud save fallback to localStorage:', err);
+                        bridge.setStatusBadge('บันทึกในเครื่องแล้ว (ออฟไลน์)', false);
+                    } finally {
+                        isSaving = false;
+                    }
+                });
+
+                onSnapshot(scheduleDocRef, (docSnap) => {
+                    if (!auth.currentUser) return;
+                    bridge.setStatusBadge('ออนไลน์ (ซิงค์ร่วมกันทุกคนอัตโนมัติ)', true);
+                    if (docSnap.exists()) {
+                        const data = docSnap.data();
+                        const remoteVer = typeof data.saveVersion === 'number' ? data.saveVersion : 0;
+                        if (isSaving && pendingLocalVersion > lastSavedVersion && remoteVer < pendingLocalVersion) {
+                            return;
+                        }
+                        bridge.applyRemoteState(data);
+                    } else if (!isSaving) {
+                        const current = bridge.getState();
+                        setDoc(scheduleDocRef, {
+                            staffList: current.staffList,
+                            periods: current.allSchedulesByPeriod,
+                            customHolidays: current.customHolidaysByPeriod || {},
+                            offReasons: current.offReasonsByPeriod || {},
+                            requestDeadline: current.requestDeadline || '',
+                            activeRequestPeriod: current.activeRequestPeriod,
+                            saveVersion: 1,
+                            updatedBy: auth.currentUser.uid,
+                            updatedAt: new Date().toISOString()
+                        }).catch((err) => {
+                            console.warn('Initial main_state create warning:', err);
+                        });
+                    }
+                }, (err) => {
+                    console.warn('Firestore snapshot fallback to local storage:', err);
+                    bridge.setStatusBadge('โหมดในเครื่อง (LocalStorage พร้อมใช้งาน)', false);
+                });
+            } catch (err) {
+                console.warn('Firestore module fallback to local storage:', err);
+                if (bridge) {
+                    bridge.setStatusBadge('โหมดในเครื่อง (LocalStorage พร้อมใช้งาน)', false);
+                }
+            }
+        }
+
+        initFirebaseSync();
+    </script>
+</body>
+</html>
